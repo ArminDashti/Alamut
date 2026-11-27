@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Legacy WinSW service definition, kept for reference.
+  Current installs use the native service registration performed by
+  scripts/reinstall-windows-service.ps1 (alamut-api.exe install).
+  Adjust the paths below if you want to run the service through WinSW.
+-->
+<service>
+  <id>Alamut</id>
+  <name>Alamut</name>
+  <description>Alamut API and WebUI (local Windows service)</description>
+  <executable>%LOCALAPPDATA%\Alamut\alamut-api.exe</executable>
+  <arguments>run</arguments>
+  <workingdirectory>%LOCALAPPDATA%\Alamut</workingdirectory>
+  <env name="ALAMUT_API_BIND" value="127.0.0.1:28437"/>
+  <env name="ALAMUT_API_DATA_DIR" value="%LOCALAPPDATA%\Alamut\data"/>
+  <logpath>%LOCALAPPDATA%\Alamut\logs</logpath>
+  <log mode="roll-by-size"/>
+</service>

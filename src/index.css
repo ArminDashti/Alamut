@@ -1,0 +1,290 @@
+@import "tailwindcss";
+
+@theme {
+  --color-background: #0b1220;
+  --color-foreground: #e8eef8;
+  --color-card: #121a2b;
+  --color-card-foreground: #e8eef8;
+  --color-muted: #1a2438;
+  --color-muted-foreground: #8b9bb4;
+  --color-border: #243049;
+  --color-primary: #3d9cf0;
+  --color-primary-foreground: #041018;
+  --color-accent: #1e8f6f;
+  --color-accent-foreground: #e8fff7;
+  --color-destructive: #e35d6a;
+  --color-success: #3ecf8e;
+  --color-warning: #e6b84d;
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+}
+
+:root,
+[data-theme="dark-plus"],
+[data-theme="midnight"] {
+  --color-background: #0b1220;
+  --color-foreground: #e8eef8;
+  --color-card: #121a2b;
+  --color-card-foreground: #e8eef8;
+  --color-muted: #1a2438;
+  --color-muted-foreground: #8b9bb4;
+  --color-border: #243049;
+  --color-primary: #3d9cf0;
+  --color-primary-foreground: #041018;
+  --color-accent: #1e8f6f;
+  --color-accent-foreground: #e8fff7;
+  --color-destructive: #e35d6a;
+  --color-success: #3ecf8e;
+  --color-warning: #e6b84d;
+  --body-glow-1: #143056;
+  --body-glow-2: #0f2f28;
+}
+
+[data-theme="dark-plus"] {
+  --color-background: #1e1e1e;
+  --color-foreground: #d4d4d4;
+  --color-card: #252526;
+  --color-card-foreground: #d4d4d4;
+  --color-muted: #2d2d30;
+  --color-muted-foreground: #9da0a6;
+  --color-border: #3e3e42;
+  --color-primary: #3794ff;
+  --color-primary-foreground: #ffffff;
+  --color-accent: #4ec9b0;
+  --color-accent-foreground: #10251f;
+  --color-destructive: #f14c4c;
+  --color-success: #89d185;
+  --color-warning: #cca700;
+  --body-glow-1: #252526;
+  --body-glow-2: #202020;
+}
+
+[data-theme="dark-plus"] img.dark-theme-logo,
+[data-theme="midnight"] img.dark-theme-logo {
+  filter: brightness(1.25) saturate(0.9) drop-shadow(0 0 2px rgb(255 255 255 / 0.15));
+}
+
+[data-theme="light"] {
+  --color-background: #f4f6fa;
+  --color-foreground: #1a2332;
+  --color-card: #ffffff;
+  --color-card-foreground: #1a2332;
+  --color-muted: #e8ecf4;
+  --color-muted-foreground: #5a6a82;
+  --color-border: #d0d8e6;
+  --color-primary: #2563eb;
+  --color-primary-foreground: #ffffff;
+  --color-accent: #0d9488;
+  --color-accent-foreground: #ffffff;
+  --color-destructive: #dc2626;
+  --color-success: #16a34a;
+  --color-warning: #ca8a04;
+  --body-glow-1: #dbeafe;
+  --body-glow-2: #ccfbf1;
+}
+
+[data-theme="nord"] {
+  --color-background: #2e3440;
+  --color-foreground: #eceff4;
+  --color-card: #3b4252;
+  --color-card-foreground: #eceff4;
+  --color-muted: #434c5e;
+  --color-muted-foreground: #a3adc2;
+  --color-border: #4c566a;
+  --color-primary: #88c0d0;
+  --color-primary-foreground: #2e3440;
+  --color-accent: #a3be8c;
+  --color-accent-foreground: #2e3440;
+  --color-destructive: #bf616a;
+  --color-success: #a3be8c;
+  --color-warning: #ebcb8b;
+  --body-glow-1: #434c5e;
+  --body-glow-2: #3b4252;
+}
+
+[data-theme="dracula"] {
+  --color-background: #282a36;
+  --color-foreground: #f8f8f2;
+  --color-card: #21222c;
+  --color-card-foreground: #f8f8f2;
+  --color-muted: #44475a;
+  --color-muted-foreground: #bd93f9;
+  --color-border: #44475a;
+  --color-primary: #bd93f9;
+  --color-primary-foreground: #282a36;
+  --color-accent: #50fa7b;
+  --color-accent-foreground: #282a36;
+  --color-destructive: #ff5555;
+  --color-success: #50fa7b;
+  --color-warning: #f1fa8c;
+  --body-glow-1: #44475a;
+  --body-glow-2: #6272a4;
+}
+
+[data-theme="tokyo-night"] {
+  --color-background: #1a1b26;
+  --color-foreground: #c0caf5;
+  --color-card: #24283b;
+  --color-card-foreground: #c0caf5;
+  --color-muted: #292e42;
+  --color-muted-foreground: #565f89;
+  --color-border: #3b4261;
+  --color-primary: #7aa2f7;
+  --color-primary-foreground: #1a1b26;
+  --color-accent: #9ece6a;
+  --color-accent-foreground: #1a1b26;
+  --color-destructive: #f7768e;
+  --color-success: #9ece6a;
+  --color-warning: #e0af68;
+  --body-glow-1: #292e42;
+  --body-glow-2: #1f2335;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  font-family: var(--font-sans);
+  background: radial-gradient(1200px 600px at 10% -10%, var(--body-glow-1) 0%, transparent 55%),
+    radial-gradient(900px 500px at 100% 0%, var(--body-glow-2) 0%, transparent 50%),
+    var(--color-background);
+  color: var(--color-foreground);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ——— Apple-style Settings (translucent materials, inset groups, press feedback) ——— */
+
+.apple-sidebar {
+  background: color-mix(in srgb, var(--color-card) 65%, transparent);
+  backdrop-filter: blur(20px) saturate(160%);
+  -webkit-backdrop-filter: blur(20px) saturate(160%);
+  border: 1px solid color-mix(in srgb, var(--color-border) 60%, transparent);
+}
+
+.apple-nav-item {
+  transition: background-color 120ms ease-out, color 120ms ease-out, transform 100ms ease-out;
+}
+.apple-nav-item:active {
+  transform: scale(0.97);
+}
+.apple-nav-item.is-active {
+  background: color-mix(in srgb, var(--color-primary) 16%, transparent);
+  color: var(--color-foreground);
+}
+
+.apple-card {
+  border-radius: 0.75rem;
+  border: 1px solid color-mix(in srgb, var(--color-border) 70%, transparent);
+  background: color-mix(in srgb, var(--color-card) 88%, transparent);
+  overflow: hidden;
+}
+.apple-group-title {
+  padding: 0 0.25rem 0.375rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--color-muted-foreground);
+}
+
+.apple-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.75rem 0.875rem;
+}
+.apple-row + .apple-row {
+  border-top: 1px solid color-mix(in srgb, var(--color-border) 55%, transparent);
+}
+/* separators only between adjacent rows inside a card */
+.apple-card > .apple-row:first-child,
+.apple-card > p + .apple-row:first-of-type {
+  border-top: none;
+}
+
+.apple-press {
+  transition: transform 100ms ease-out, border-color 150ms ease-out, box-shadow 150ms ease-out;
+}
+.apple-press:active {
+  transform: scale(0.97);
+}
+
+.apple-chip {
+  border-radius: 9999px;
+  border: 1px solid var(--color-border);
+  background: var(--color-muted);
+  padding: 0.125rem 0.5rem;
+  font-size: 0.75rem;
+  transition: transform 100ms ease-out, border-color 120ms ease-out;
+}
+.apple-chip:hover {
+  border-color: color-mix(in srgb, var(--color-destructive) 50%, transparent);
+}
+.apple-chip:active {
+  transform: scale(0.94);
+}
+
+.apple-select {
+  height: 2.25rem;
+  border-radius: 0.5rem;
+  border: 1px solid var(--color-border);
+  background: var(--color-muted);
+  padding: 0 0.5rem;
+  font-size: 0.875rem;
+}
+
+.apple-toast {
+  border-radius: 9999px;
+  border: 1px solid color-mix(in srgb, var(--color-border) 70%, transparent);
+  background: color-mix(in srgb, var(--color-card) 80%, transparent);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  padding: 0.375rem 0.875rem;
+  font-size: 0.8125rem;
+  animation: apple-toast-in 240ms cubic-bezier(0.2, 0.8, 0.3, 1);
+}
+
+.apple-panel {
+  animation: apple-panel-in 200ms ease-out;
+}
+
+@keyframes apple-toast-in {
+  from { opacity: 0; transform: translateY(-4px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes apple-panel-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .apple-toast,
+  .apple-panel {
+    animation: none;
+  }
+  .apple-nav-item:active,
+  .apple-press:active,
+  .apple-chip:active {
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .apple-sidebar,
+  .apple-toast {
+    background: var(--color-card);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+  .apple-card {
+    background: var(--color-card);
+  }
+}
