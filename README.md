@@ -1,0 +1,219 @@
+<p align="center">
+  <img src="public/icons/icon-512.png" alt="Alamut logo" width="120" />
+</p>
+
+<h1 align="center">Alamut</h1>
+
+<p align="center">
+  Local Windows system and network monitor: one service, a web dashboard, and a terminal client.
+</p>
+
+---
+
+Alamut collects system and network metrics on a Windows machine, stores their history in SQLite, and serves them to a local web dashboard and a terminal UI. It runs as a single Windows service that owns the API and the WebUI, starts with Windows, and restarts on failure.
+
+Everything listens on localhost. The only outbound traffic comes from the tools you start yourself: ping, traceroute, DNS lookup, HTTP latency, speedtest, and IP lookup.
+
+## Features
+
+**System**
+
+- CPU load, per-core usage, clocks, and history
+- Memory usage and page-file activity
+- Disk capacity, throughput, and temperature
+- Thermal sensors for CPU, motherboard, memory, and NVMe (through a LibreHardwareMonitor helper)
+- Power and battery state
+- Hardware inventory
+
+**Network**
+
+- Per-adapter throughput, link state, and link events
+- ICMP and HTTP latency, with history and per-period breakdown
+- Top applications by traffic, with per-app history
+- Ping, traceroute, nslookup, and Ookla speedtest with live streamed output
+- Public IP details
+
+**Interfaces**
+
+- React single-page dashboard (installable PWA)
+- Full-screen terminal UI and scriptable headless commands (`--json`)
+- Optional Electron desktop shell
+- JSON-RPC API over HTTP plus a WebSocket for streaming tools
+
+## Architecture
+
+```text
+  Browser (WebUI)            POST /api/rpc
+  --------------------->  +---------------------------+
+                          |  alamut-api               |
+  alamut-cli (TUI/CLI)     |  127.0.0.1:28437          |
+  --------------------->  |                           |
+                          |  collectors -> SQLite     |
+                          |  tools     -> WebSocket   |
+                          +-------------+-------------+
+                                        |
+                                   alamut-hwmon.exe
+                                (thermal sensors only)
+```
+
+The API is the only process that touches hardware, runs tools, or writes history. The dashboard renders data; it does no collection of its own.
+
+| Crate | Responsibility |
+| --- | --- |
+| `alamut-core` | Types, settings, SQLite storage |
+| `alamut-collectors` | NIC, CPU, memory, disk, thermal, latency, and process-traffic collectors |
+| `alamut-api` | Windows service, HTTP/WebSocket server, RPC dispatch |
+| `alamut-cli` | Terminal UI and headless commands |
+
+## Requirements
+
+- Windows 10 or later (x64)
+- Administrator rights to install or update the service
+- [Rust](https://rustup.rs/) toolchain, edition 2021, to build the service and CLI
+- Node.js 20+ to build the dashboard
+- .NET 8 runtime for the optional thermal helper (published automatically during `cargo build`)
+
+## Installation
+
+1. Clone the repository.
+
+   ```powershell
+   git clone https://github.com/ArminDashti/Alamut.git
+   cd Alamut
+   ```
+
+2. Build the dashboard and the binaries.
+
+   ```powershell
+   npm install
+   npm run build
+   cargo build --release -p alamut-api -p alamut-cli
+   ```
+
+3. In an **elevated** PowerShell, install or update the service.
+
+   ```powershell
+   .\scripts\reinstall-windows-service.ps1
+   ```
+
+   The script stops the previous service, copies the API, the thermal helper, the speedtest CLI, and the built dashboard into the install directory (`%LOCALAPPDATA%\Alamut`), registers the `Alamut` service, and starts it.
+
+4. Open the dashboard at <http://alamut.local> or <http://127.0.0.1:28437>.
+
+To change the data location, set the machine variable `ALAMUT_API_DATA_DIR` before installing, for example `C:\Users\<user>\AppData\Local\Alamut\data`.
+
+### Thermal sensors
+
+CPU, motherboard, and DIMM temperatures need the signed [PawnIO](https://pawnio.eu/) driver, which LibreHardwareMonitor 0.9.6 uses in place of the old WinRing0 driver. Without it, Alamut still reports NVMe, GPU, and battery sensors. Nothing else in the application needs a kernel driver.
+
+## CLI
+
+The wrapper `alamut.ps1` resolves the built binaries for you:
+
+```powershell
+.\alamut.ps1 status
+.\alamut.ps1 overview
+.\alamut.ps1 network live
+.\alamut.ps1 tui
+.\alamut.ps1 doctor --fix
+.\alamut.ps1 help
+```
+
+| Command | Purpose |
+| --- | --- |
+| `run` / `stop` | Start or stop the API service |
+| `status` | Service and WebUI state |
+| `overview` | Service, CPU, memory, disks, and adapters at a glance |
+| `network live` | Stream per-adapter throughput |
+| `tui` | Full-screen terminal dashboard |
+| `update` | Rebuild and restart after pulling new code |
+| `reinstall` | Reinstall the service (`--remove-data=no` keeps history) |
+| `doctor` | Diagnostics, with `--fix` for simple repairs |
+| `remove --purge` | Uninstall and delete the data directory |
+
+Headless commands accept `--json` for scripting. See [CLI.md](CLI.md) for the full reference and the TUI key map (`1`-`7`, `Tab`, `r`, `?`, `q`).
+
+## Configuration
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `ALAMUT_API_BIND` | `127.0.0.1:28437` | API listen address |
+| `ALAMUT_API_DATA_DIR` | `%ProgramData%\Alamut\AlamutApi\` | Data directory and SQLite database |
+| `ALAMUT_API_URL` / `ALAMUT_API_BASE` | `http://127.0.0.1:28437` | Endpoint used by the CLI |
+| `ALAMUT_HWMON_PATH` | next to `alamut-api.exe` | Override the thermal helper path |
+| `VITE_ALAMUT_API_URL` | same origin in development | API origin for the dashboard build |
+
+Runtime state such as the WebUI port and install directory lives in `%LOCALAPPDATA%\Alamut\config.json`.
+
+## API
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `GET` | `/api/health` | Liveness check |
+| `GET` | `/api/data-dir` | Data directory path |
+| `POST` | `/api/rpc` | JSON-RPC request and response |
+| `WS` | `/api/ws/tools` | Streaming ping, traceroute, speedtest, and IP lookup |
+
+RPC methods cover status, settings, adapters, bandwidth and latency history, application traffic, system snapshots and history, hardware inventory, thermals, and the network tools. See [docs/endpoints.md](docs/endpoints.md) for the method list and payload shapes.
+
+## Development
+
+Run the API in the foreground:
+
+```powershell
+cargo run -p alamut-api -- run
+```
+
+Run the dashboard with hot reload (proxies `/api` to the API):
+
+```powershell
+npm run dev
+```
+
+Build for release:
+
+```powershell
+cargo build --release -p alamut-api -p alamut-cli
+npm run build
+```
+
+If the Rust toolchain links against MSVC instead of GNU, pass `--target x86_64-pc-windows-msvc`.
+
+## Repository layout
+
+| Path | Contents |
+| --- | --- |
+| `crates/`, `Cargo.toml` | Rust workspace: core, collectors, API service, CLI |
+| `tools/alamut-hwmon/` | .NET thermal helper around LibreHardwareMonitor |
+| `src/`, `public/`, `index.html` | React + Vite + Tailwind dashboard |
+| `electron/`, `electron-builder.json` | Optional desktop shell |
+| `scripts/` | Service install and maintenance scripts |
+| `docs/` | Collector, core, endpoint, and code-signing notes |
+| `alamut.ps1`, `alamut.bat` | CLI wrappers |
+
+## Data and privacy
+
+- History is stored locally in `alamut-web.db`; nothing is uploaded.
+- The API and dashboard bind to `127.0.0.1` only.
+- No telemetry, analytics, or accounts.
+- Deleting the data directory removes all history.
+
+## Troubleshooting
+
+| Symptom | Fix |
+| --- | --- |
+| `alamut` not found | Use `.\alamut.ps1`, or open a new terminal after the installer updates `PATH` |
+| Service changes fail | Run PowerShell as Administrator |
+| API unreachable | `.\alamut.ps1 status`, then `.\alamut.ps1 doctor` |
+| CPU or motherboard temperatures empty | Install the PawnIO driver, then restart the service |
+| Stale WebUI PID | `.\alamut.ps1 doctor --fix` |
+
+## Contributing
+
+Issues and pull requests are welcome. Keep changes focused and describe the behaviour you changed. Before opening a pull request, run `cargo build` and `npm run build` from the repository root.
+
+## License
+
+MIT. See the `license` field in the workspace [Cargo.toml](Cargo.toml).
+
+Author: Armin Dashti.
