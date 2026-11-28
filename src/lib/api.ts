@@ -88,10 +88,10 @@ export interface AppSettings {
   ignored_ips: string[];
   ignored_urls: string[];
   theme?: AppTheme;
-  system_interval_ms?: number;
-  system_persist_interval_ms?: number;
-  system_raw_retention_days?: number;
-  system_hourly_retention_days?: number;
+  system_interval_ms: number;
+  system_persist_interval_ms: number;
+  system_raw_retention_days: number;
+  system_hourly_retention_days: number;
 }
 
 export type DiskKind = "ssd" | "hdd";
