@@ -47,10 +47,8 @@ const LATENCY_CHILDREN = [
 
 const SYSTEM_CHILDREN = [
   { to: "/system/cpu", label: "CPU" },
-  { to: "/system/thermal", label: "Thermal" },
   { to: "/system/memory", label: "Memory" },
-  { to: "/system/ssd", label: "SSD" },
-  { to: "/system/hdd", label: "HDD" },
+  { to: "/system/storage", label: "Storage" },
   { to: "/system/power", label: "Power" },
 ];
 
@@ -92,7 +90,6 @@ export function AppShell() {
   const [systemOpen, setSystemOpen] = useState(onSystemRoute);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [apiOk, setApiOk] = useState<boolean | null>(null);
-  const [hasHdd, setHasHdd] = useState(false);
 
   useEffect(() => {
     if (onToolsRoute) setToolsOpen(true);
@@ -106,23 +103,6 @@ export function AppShell() {
     if (onSystemRoute) setSystemOpen(true);
   }, [onSystemRoute]);
 
-  useEffect(() => {
-    const checkHdd = () => {
-      rpc<{ type: "Disks"; data: { id: string }[] }>({
-        method: "GetDisks",
-        params: { kind: "hdd" },
-      })
-        .then((r) => setHasHdd(r.data.length > 0))
-        .catch(() => setHasHdd(false));
-    };
-    checkHdd();
-    const id = setInterval(checkHdd, 30_000);
-    return () => clearInterval(id);
-  }, []);
-
-  const systemChildren = SYSTEM_CHILDREN.filter(
-    (c) => c.to !== "/system/hdd" || hasHdd,
-  );
   useEffect(() => {
     const load = () => {
       rpc<{ type: "Settings"; data: AppSettings }>({ method: "GetSettings" })
@@ -188,7 +168,7 @@ export function AppShell() {
             </button>
             {systemOpen && (
               <div className="ml-4 mt-0.5 flex flex-col gap-0.5 border-l border-[var(--color-border)] pl-2">
-                {systemChildren.map(({ to, label }) => (
+                {SYSTEM_CHILDREN.map(({ to, label }) => (
                   <NavLink
                     key={to}
                     to={to}
