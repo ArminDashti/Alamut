@@ -86,12 +86,64 @@ function seriesWithGaps(points: SystemMetricPoint[], range: HistoryRange) {
   return data;
 }
 
-function chartOption(points: SystemMetricPoint[], range: HistoryRange) {
+function chartOption(
+  points: SystemMetricPoint[],
+  range: HistoryRange,
+  tempPoints: SystemMetricPoint[],
+) {
   const bounds = axisBounds(range);
+  const series: Record<string, unknown>[] = [
+    {
+      name: "CPU",
+      type: "line",
+      smooth: true,
+      showSymbol: false,
+      connectNulls: false,
+      data: seriesWithGaps(points, range),
+      color: "#3d9cf0",
+    },
+  ];
+  const yAxis: Record<string, unknown>[] = [
+    {
+      type: "value",
+      min: 0,
+      max: 100,
+      interval: 25,
+      axisLabel: {
+        color: "#8b9bb4",
+        formatter: (v: number) => `${v}%`,
+      },
+      splitLine: { lineStyle: { color: "#243049" } },
+    },
+  ];
+  if (tempPoints.length > 0) {
+    series.push({
+      name: "Temp",
+      type: "line",
+      yAxisIndex: 1,
+      smooth: true,
+      showSymbol: false,
+      connectNulls: false,
+      data: seriesWithGaps(tempPoints, range),
+      color: "#f59e0b",
+    });
+    yAxis.push({
+      type: "value",
+      scale: true,
+      axisLabel: {
+        color: "#8b9bb4",
+        formatter: (v: number) => `${v}°`,
+      },
+      splitLine: { show: false },
+    });
+  }
   return {
     backgroundColor: "transparent",
     textStyle: { color: "#8b9bb4" },
-    grid: { left: 48, right: 12, top: 16, bottom: 28 },
+    grid: { left: 48, right: tempPoints.length > 0 ? 44 : 12, top: 30, bottom: 28 },
+    legend: tempPoints.length > 0
+      ? { top: 0, right: 8, textStyle: { color: "#8b9bb4" } }
+      : undefined,
     tooltip: { trigger: "axis" },
     xAxis: {
       type: "time",
@@ -114,28 +166,8 @@ function chartOption(points: SystemMetricPoint[], range: HistoryRange) {
       axisLine: { lineStyle: { color: "#243049" } },
       splitLine: { show: false },
     },
-    yAxis: {
-      type: "value",
-      min: 0,
-      max: 100,
-      interval: 25,
-      axisLabel: {
-        color: "#8b9bb4",
-        formatter: (v: number) => `${v}%`,
-      },
-      splitLine: { lineStyle: { color: "#243049" } },
-    },
-    series: [
-      {
-        name: "CPU",
-        type: "line",
-        smooth: true,
-        showSymbol: false,
-        connectNulls: false,
-        data: seriesWithGaps(points, range),
-        color: "#3d9cf0",
-      },
-    ],
+    yAxis,
+    series,
   };
 }
 
@@ -145,6 +177,16 @@ function loadHistory(range: HistoryRange) {
     data: { series: SystemMetricPoint[]; summary: MetricSummary };
   }>({
     method: "GetCpuHistory",
+    params: { range, start_ts: null, end_ts: null },
+  });
+}
+
+function loadTempHistory(range: HistoryRange) {
+  return rpc<{
+    type: "CpuTempHistory";
+    data: { series: SystemMetricPoint[]; summary: MetricSummary };
+  }>({
+    method: "GetCpuTempHistory",
     params: { range, start_ts: null, end_ts: null },
   });
 }
@@ -257,6 +299,7 @@ export function CpuPage() {
   const [error, setError] = useState<string | null>(null);
   const [range, setRange] = useState<HistoryRange>("today");
   const [series, setSeries] = useState<SystemMetricPoint[]>([]);
+  const [tempSeries, setTempSeries] = useState<SystemMetricPoint[]>([]);
   const [todaySummary, setTodaySummary] = useState<MetricSummary>(emptySummary);
   const [todaySeries, setTodaySeries] = useState<SystemMetricPoint[]>([]);
   const [yesterdayAvg, setYesterdayAvg] = useState<number | null>(null);
@@ -307,9 +350,13 @@ export function CpuPage() {
     let alive = true;
     const load = async () => {
       try {
-        const selected = await loadHistory(range);
+        const [selected, temp] = await Promise.all([
+          loadHistory(range),
+          loadTempHistory(range).catch(() => null),
+        ]);
         if (!alive) return;
         setSeries(selected.data.series);
+        setTempSeries(temp?.data.series ?? []);
         if (range === "today") {
           setTodaySeries(selected.data.series);
           setTodaySummary(selected.data.summary);
@@ -347,7 +394,10 @@ export function CpuPage() {
       ),
     [columns, series],
   );
-  const option = useMemo(() => chartOption(series, range), [series, range]);
+  const option = useMemo(
+    () => chartOption(series, range, tempSeries),
+    [series, range, tempSeries],
+  );
 
   const brand = formatBrand(snap?.brand || "—");
   const vendor = snap?.vendor_id || "—";
