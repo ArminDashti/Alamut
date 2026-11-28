@@ -200,10 +200,19 @@ impl CollectorEngine {
     async fn tick_ping(&self) -> Result<()> {
         let settings = self.settings.read().clone();
         let nics = self.nic.list().unwrap_or_default();
-        let up_nics: Vec<_> = nics
+        // Only probe through adapters that can actually route: an up adapter
+        // with a default gateway and a non-link-local IPv4. Virtual switches
+        // (Hyper-V, WSL, VMware, Npcap) have no gateway and fail every probe.
+        let mut up_nics: Vec<_> = nics
             .into_iter()
-            .filter(|n| n.oper_status == "Up" && n.media_type != "Loopback")
+            .filter(|n| {
+                n.oper_status == "Up"
+                    && n.media_type != "Loopback"
+                    && !n.gateways.is_empty()
+                    && n.ipv4_addresses.iter().any(|ip| !ip.starts_with("169.254."))
+            })
             .collect();
+        up_nics.truncate(3);
         for target in &settings.ping_targets {
             if up_nics.is_empty() {
                 let sample = ping::ping_once(target, None, None).await?;
@@ -344,6 +353,10 @@ impl CollectorEngine {
             } => {
                 let tr = TimeRange::from_history(range, start_ts, end_ts);
                 RpcResponse::PingHistory(self.db.ping_history(nic_id.as_deref(), &tr)?)
+            }
+            RpcRequest::GetRecentPings { limit } => {
+                let limit = limit.unwrap_or(50).clamp(1, 200);
+                RpcResponse::RecentPings(self.db.recent_pings(limit)?)
             }
             RpcRequest::GetHttpLatencyHistory {
                 nic_id,
