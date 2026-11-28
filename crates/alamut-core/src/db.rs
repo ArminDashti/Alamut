@@ -792,8 +792,26 @@ impl Database {
         range: &TimeRange,
     ) -> Result<Vec<PingSample>> {
         let conn = self.conn.lock();
-        let mut sql = String::from(
-            "SELECT nic_id, target, ts, rtt_ms, success, error FROM ping_samples WHERE 1=1",
+        // Downsample into time buckets so the whole requested range fits: the
+        // old "first 5000 rows" cut-off showed only the first minutes of a day.
+        let now = Utc::now().timestamp();
+        let mut start = range.start_ts;
+        if start.is_none() {
+            start = conn
+                .query_row("SELECT MIN(ts) FROM ping_samples", [], |row| {
+                    row.get::<_, Option<i64>>(0)
+                })
+                .optional()?
+                .flatten();
+        }
+        let end = range.end_ts.unwrap_or(now);
+        let span = (end - start.unwrap_or(end - 3600)).max(60);
+        let bucket = ((span as f64 / 4000.0).ceil() as i64).max(60);
+
+        let mut sql = format!(
+            "SELECT target, (ts / {bucket}) * {bucket} AS bucket_ts,
+                    AVG(rtt_ms), SUM(CASE WHEN success <> 0 THEN 1 ELSE 0 END), COUNT(*)
+             FROM ping_samples WHERE 1=1"
         );
         let mut params_vec: Vec<Box<dyn rusqlite::ToSql>> = Vec::new();
         if let Some(id) = nic_id {
@@ -801,18 +819,48 @@ impl Database {
             params_vec.push(Box::new(id.to_string()));
         }
         append_range(&mut sql, &mut params_vec, range);
-        sql.push_str(" ORDER BY ts ASC LIMIT 5000");
+        sql.push_str(" GROUP BY target, bucket_ts ORDER BY bucket_ts ASC LIMIT 5000");
         let mut stmt = conn.prepare(&sql)?;
         let params_refs: Vec<&dyn rusqlite::ToSql> = params_vec.iter().map(|p| p.as_ref()).collect();
         let rows = stmt.query_map(params_refs.as_slice(), |row| {
+            let target: String = row.get(0)?;
+            let ts: i64 = row.get(1)?;
+            let rtt: Option<f64> = row.get(2)?;
+            let ok: i64 = row.get(3)?;
+            let total: i64 = row.get(4)?;
             Ok(PingSample {
-                nic_id: row.get(0)?,
-                target: row.get(1)?,
-                ts: row.get(2)?,
-                rtt_ms: row.get(3)?,
-                success: row.get::<_, i32>(4)? != 0,
-                error: row.get(5)?,
+                nic_id: None,
+                target,
+                ts,
+                rtt_ms: rtt,
+                success: ok > 0,
+                error: if ok == 0 {
+                    Some(format!("No replies in this bucket ({total} probes)"))
+                } else {
+                    None
+                },
                 raw_output: None,
+            })
+        })?;
+        Ok(rows.filter_map(|r| r.ok()).collect())
+    }
+
+    pub fn recent_pings(&self, limit: u32) -> Result<Vec<PingLogEntry>> {
+        let conn = self.conn.lock();
+        let mut stmt = conn.prepare(
+            "SELECT p.ts, p.target, p.nic_id, n.name, p.rtt_ms, p.success, p.error
+             FROM ping_samples p LEFT JOIN nics n ON n.id = p.nic_id
+             ORDER BY p.ts DESC LIMIT ?1",
+        )?;
+        let rows = stmt.query_map(params![limit as i64], |row| {
+            Ok(PingLogEntry {
+                ts: row.get(0)?,
+                target: row.get(1)?,
+                nic_id: row.get(2)?,
+                nic_name: row.get(3)?,
+                rtt_ms: row.get(4)?,
+                success: row.get::<_, i32>(5)? != 0,
+                error: row.get(6)?,
             })
         })?;
         Ok(rows.filter_map(|r| r.ok()).collect())

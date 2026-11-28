@@ -51,6 +51,17 @@ pub struct PingSample {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PingLogEntry {
+    pub ts: i64,
+    pub target: String,
+    pub nic_id: Option<String>,
+    pub nic_name: Option<String>,
+    pub rtt_ms: Option<f64>,
+    pub success: bool,
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct HttpLatencySample {
     pub nic_id: Option<String>,
     pub url: String,
