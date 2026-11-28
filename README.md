@@ -18,7 +18,7 @@ Everything listens on localhost. The only outbound traffic comes from the tools 
 
 **System**
 
-- CPU load, per-core usage, clocks, and history
+- CPU load, per-core usage, clocks, temperature, and history
 - Memory usage and page-file activity
 - Disk capacity, throughput, and temperature
 - Thermal sensors for CPU, motherboard, memory, and NVMe (through a LibreHardwareMonitor helper)

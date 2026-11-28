@@ -93,6 +93,11 @@ pub enum RpcRequest {
         start_ts: Option<i64>,
         end_ts: Option<i64>,
     },
+    GetCpuTempHistory {
+        range: HistoryRange,
+        start_ts: Option<i64>,
+        end_ts: Option<i64>,
+    },
     GetMemoryHistory {
         range: HistoryRange,
         start_ts: Option<i64>,
@@ -144,6 +149,7 @@ pub enum RpcResponse {
     HardwareInventory(HardwareInventory),
     ThermalSnapshot(ThermalSnapshot),
     CpuHistory(SystemMetricHistory),
+    CpuTempHistory(SystemMetricHistory),
     MemoryHistory(SystemMetricHistory),
     DiskHistory(SystemMetricHistory),
     EnvVars(Vec<EnvVar>),
