@@ -281,7 +281,7 @@ export function InfoPage() {
               title={disks.length > 1 ? `Storage ${i + 1}` : "Storage"}
               logo={<VendorLogo brand={d.brand} model={d.model} />}
               action={{
-                to: d.kind === "hdd" ? "/system/hdd" : "/system/ssd",
+                to: "/system/storage",
                 label: "View Storage Details",
               }}
               rows={[
