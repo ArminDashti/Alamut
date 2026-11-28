@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import { Navigate } from "react-router-dom";
 import { customToTs } from "@/components/HistoryFilter";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
@@ -200,22 +199,51 @@ function Info({ label, value }: { label: string; value: string }) {
   );
 }
 
-export function SsdPage() {
-  return <DiskPage kind="ssd" />;
-}
+export function StoragePage() {
+  const [hasHdd, setHasHdd] = useState(false);
+  const [kind, setKind] = useState<DiskKind>("ssd");
 
-export function HddPage() {
-  const [disks, setDisks] = useState<DiskSnapshot[] | null>(null);
   useEffect(() => {
+    let alive = true;
     rpc<{ type: "Disks"; data: DiskSnapshot[] }>({
       method: "GetDisks",
       params: { kind: "hdd" },
     })
-      .then((r) => setDisks(r.data))
-      .catch(() => setDisks([]));
+      .then((r) => {
+        if (alive) setHasHdd(r.data.length > 0);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
   }, []);
-  if (disks != null && disks.length === 0) {
-    return <Navigate to="/system/ssd" replace />;
-  }
-  return <DiskPage kind="hdd" />;
+
+  useEffect(() => {
+    if (!hasHdd && kind === "hdd") setKind("ssd");
+  }, [hasHdd, kind]);
+
+  return (
+    <div className="space-y-4">
+      {hasHdd && (
+        <div className="inline-flex items-center gap-1 rounded-full bg-[var(--color-muted)]/40 p-1">
+          {(["ssd", "hdd"] as DiskKind[]).map((k) => (
+            <button
+              key={k}
+              type="button"
+              onClick={() => setKind(k)}
+              className={cn(
+                "rounded-full px-3 py-1 text-xs font-medium",
+                kind === k
+                  ? "bg-blue-500 text-white"
+                  : "text-[var(--color-muted-foreground)] hover:text-[var(--color-foreground)]",
+              )}
+            >
+              {k === "ssd" ? "SSD" : "HDD"}
+            </button>
+          ))}
+        </div>
+      )}
+      <DiskPage key={kind} kind={kind} />
+    </div>
+  );
 }

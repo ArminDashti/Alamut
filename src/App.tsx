@@ -17,8 +17,7 @@ import { TracerouteToolPage } from "@/pages/tools/TracerouteToolPage";
 import { SystemLayout } from "@/pages/system/SystemLayout";
 import { CpuPage } from "@/pages/system/CpuPage";
 import { MemoryPage } from "@/pages/system/MemoryPage";
-import { HddPage, SsdPage } from "@/pages/system/DiskPage";
-import { ThermalPage } from "@/pages/system/ThermalPage";
+import { StoragePage } from "@/pages/system/DiskPage";
 import { PowerPage } from "@/pages/system/PowerPage";
 
 export default function App() {
@@ -33,10 +32,11 @@ export default function App() {
           <Route path="system" element={<SystemLayout />}>
             <Route index element={<Navigate to="cpu" replace />} />
             <Route path="cpu" element={<CpuPage />} />
-            <Route path="thermal" element={<ThermalPage />} />
+            <Route path="thermal" element={<Navigate to="/system/cpu" replace />} />
             <Route path="memory" element={<MemoryPage />} />
-            <Route path="ssd" element={<SsdPage />} />
-            <Route path="hdd" element={<HddPage />} />
+            <Route path="storage" element={<StoragePage />} />
+            <Route path="ssd" element={<Navigate to="/system/storage" replace />} />
+            <Route path="hdd" element={<Navigate to="/system/storage" replace />} />
             <Route path="power" element={<PowerPage />} />
           </Route>
           <Route path="latency" element={<LatencyLayout />}>

@@ -12,11 +12,12 @@ import {
   type HistoryRange,
   type MetricSummary,
   type SystemMetricPoint,
+  type ThermalSensor,
   type ThermalSnapshot,
 } from "@/lib/api";
 import { aggregateGrid, buildPeriodColumns } from "@/lib/latencyPeriod";
 import { formatPercent } from "@/lib/systemMetrics";
-import { formatCelsius, pickCpuSensor } from "@/lib/thermal";
+import { formatCelsius, groupByHardware, kindLabel, pickCpuSensor } from "@/lib/thermal";
 import { cn } from "@/lib/utils";
 
 const CHART_RANGES: { id: HistoryRange; label: string }[] = [
@@ -296,6 +297,7 @@ export function CpuPage() {
   const [snap, setSnap] = useState<CpuSnapshot | null>(null);
   const [baseMhz, setBaseMhz] = useState<number | null>(null);
   const [cpuTemp, setCpuTemp] = useState("—");
+  const [sensors, setSensors] = useState<ThermalSensor[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [range, setRange] = useState<HistoryRange>("today");
   const [series, setSeries] = useState<SystemMetricPoint[]>([]);
@@ -332,6 +334,7 @@ export function CpuPage() {
         ]);
         if (!alive) return;
         setSnap(r.data);
+        setSensors(t.data.sensors);
         setCpuTemp(formatCelsius(pickCpuSensor(t.data.sensors)?.celsius));
         setError(null);
       } catch (e) {
@@ -398,6 +401,32 @@ export function CpuPage() {
     () => chartOption(series, range, tempSeries),
     [series, range, tempSeries],
   );
+  const tempGroups = useMemo(() => {
+    const order: Record<string, number> = {
+      cpu: 0,
+      gpu: 1,
+      motherboard: 2,
+      memory: 3,
+      storage: 4,
+      other: 5,
+    };
+    return groupByHardware(sensors)
+      .map((g) => ({
+        ...g,
+        sensors: g.sensors.filter((s) => {
+          const name = s.sensor_name.toLowerCase();
+          return (
+            !name.includes("distance to tjmax") &&
+            !name.includes("resolution") &&
+            !name.includes("limit") &&
+            !name.includes("warning temperature") &&
+            !name.includes("critical temperature")
+          );
+        }),
+      }))
+      .filter((g) => g.sensors.length > 0)
+      .sort((a, b) => (order[a.kind] ?? 9) - (order[b.kind] ?? 9));
+  }, [sensors]);
 
   const brand = formatBrand(snap?.brand || "—");
   const vendor = snap?.vendor_id || "—";
@@ -516,6 +545,45 @@ export function CpuPage() {
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-8">
               {cores.map((u, i) => (
                 <CoreTile key={i} index={i} value={u} />
+              ))}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader className="py-3">
+          <CardTitle className="text-sm font-medium">Temperatures</CardTitle>
+        </CardHeader>
+        <CardContent>
+          {tempGroups.length === 0 ? (
+            <p className="py-4 text-center text-sm text-[var(--color-muted-foreground)]">
+              No temperature sensors reported. Alamut tried LibreHardwareMonitor and the native
+              Windows ACPI thermal interface, but this machine did not expose a readable sensor.
+            </p>
+          ) : (
+            <div className="grid gap-x-8 gap-y-5 sm:grid-cols-2 xl:grid-cols-3">
+              {tempGroups.map((g) => (
+                <div key={g.key} className="min-w-0">
+                  <div className="mb-1.5 flex items-baseline justify-between gap-2 border-b border-[var(--color-border)] pb-1">
+                    <span className="truncate text-xs font-medium">{g.hardwareName}</span>
+                    <span className="shrink-0 text-[10px] uppercase tracking-wide text-[var(--color-muted-foreground)]">
+                      {kindLabel(g.kind)}
+                    </span>
+                  </div>
+                  <ul className="space-y-1">
+                    {g.sensors.map((s) => (
+                      <li key={s.id} className="flex justify-between gap-3 text-sm">
+                        <span className="truncate text-[var(--color-muted-foreground)]">
+                          {s.sensor_name}
+                        </span>
+                        <span className="shrink-0 font-medium tabular-nums">
+                          {formatCelsius(s.celsius)}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
               ))}
             </div>
           )}
