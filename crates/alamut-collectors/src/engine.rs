@@ -240,12 +240,14 @@ impl CollectorEngine {
     fn tick_system_persist(&self) -> Result<()> {
         self.system.refresh_live();
         let cpu = self.system.cpu_snapshot();
+        let cpu_temp_c = crate::thermal::cpu_temperature_c(&crate::thermal::snapshot());
         let mem = self.system.memory_snapshot();
         let disks = self.system.disk_snapshots(None);
         let ts = Utc::now().timestamp();
         self.db.persist_system_tick(
             ts,
             cpu.utilization,
+            cpu_temp_c,
             mem.utilization,
             mem.used_bytes,
             &disks,
@@ -518,6 +520,14 @@ impl CollectorEngine {
             } => {
                 let tr = TimeRange::from_history(range, start_ts, end_ts);
                 RpcResponse::CpuHistory(self.db.cpu_history(&tr, range)?)
+            }
+            RpcRequest::GetCpuTempHistory {
+                range,
+                start_ts,
+                end_ts,
+            } => {
+                let tr = TimeRange::from_history(range, start_ts, end_ts);
+                RpcResponse::CpuTempHistory(self.db.cpu_temp_history(&tr, range)?)
             }
             RpcRequest::GetMemoryHistory {
                 range,
