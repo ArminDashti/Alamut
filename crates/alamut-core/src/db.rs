@@ -186,6 +186,11 @@ CREATE TABLE IF NOT EXISTS cpu_samples (
   utilization REAL NOT NULL
 ) WITHOUT ROWID;
 
+CREATE TABLE IF NOT EXISTS cpu_temp_samples (
+  ts INTEGER NOT NULL PRIMARY KEY,
+  celsius REAL NOT NULL
+) WITHOUT ROWID;
+
 CREATE TABLE IF NOT EXISTS memory_samples (
   ts INTEGER NOT NULL PRIMARY KEY,
   utilization REAL NOT NULL,
@@ -202,6 +207,14 @@ CREATE TABLE IF NOT EXISTS disk_samples (
 ) WITHOUT ROWID;
 
 CREATE TABLE IF NOT EXISTS cpu_stats_hourly (
+  hour_ts INTEGER NOT NULL PRIMARY KEY,
+  avg REAL NOT NULL,
+  min REAL NOT NULL,
+  max REAL NOT NULL,
+  sample_count INTEGER NOT NULL
+) WITHOUT ROWID;
+
+CREATE TABLE IF NOT EXISTS cpu_temp_stats_hourly (
   hour_ts INTEGER NOT NULL PRIMARY KEY,
   avg REAL NOT NULL,
   min REAL NOT NULL,
@@ -1093,13 +1106,13 @@ impl Database {
         let hourly_cutoff = now - (hourly_retention_days as i64 * 86400);
         let conn = self.conn.lock();
         let mut total = 0usize;
-        for table in ["cpu_samples", "memory_samples", "disk_samples"] {
+        for table in ["cpu_samples", "cpu_temp_samples", "memory_samples", "disk_samples"] {
             total += conn.execute(
                 &format!("DELETE FROM {table} WHERE ts < ?1"),
                 params![raw_cutoff],
             )?;
         }
-        for table in ["cpu_stats_hourly", "memory_stats_hourly"] {
+        for table in ["cpu_stats_hourly", "cpu_temp_stats_hourly", "memory_stats_hourly"] {
             total += conn.execute(
                 &format!("DELETE FROM {table} WHERE hour_ts < ?1"),
                 params![hourly_cutoff],
@@ -1125,6 +1138,7 @@ impl Database {
         &self,
         ts: i64,
         cpu_util: f64,
+        cpu_temp_c: Option<f64>,
         mem_util: f64,
         mem_used: u64,
         disks: &[DiskSnapshot],
@@ -1139,6 +1153,15 @@ impl Database {
             params![ts, cpu_util],
         )?;
         upsert_hourly(&tx, "cpu_stats_hourly", None, hour, cpu_util)?;
+
+        if let Some(celsius) = cpu_temp_c.filter(|c| c.is_finite()) {
+            tx.execute(
+                "INSERT INTO cpu_temp_samples (ts, celsius) VALUES (?1, ?2)
+                 ON CONFLICT(ts) DO UPDATE SET celsius = excluded.celsius",
+                params![ts, celsius],
+            )?;
+            upsert_hourly(&tx, "cpu_temp_stats_hourly", None, hour, celsius)?;
+        }
 
         tx.execute(
             "INSERT INTO memory_samples (ts, utilization, used_bytes) VALUES (?1, ?2, ?3)
@@ -1191,6 +1214,14 @@ impl Database {
         history_range: HistoryRange,
     ) -> Result<SystemMetricHistory> {
         self.metric_history("cpu", None, None, range, history_range)
+    }
+
+    pub fn cpu_temp_history(
+        &self,
+        range: &TimeRange,
+        history_range: HistoryRange,
+    ) -> Result<SystemMetricHistory> {
+        self.metric_history("cpu_temp", None, None, range, history_range)
     }
 
     pub fn memory_history(
@@ -1312,6 +1343,27 @@ fn read_raw_history(
             );
             (series, summary, p)
         }
+        "cpu_temp" => {
+            let mut p: Vec<Box<dyn rusqlite::ToSql>> = Vec::new();
+            let mut where_sql = String::from(" WHERE 1=1");
+            append_range_col(&mut where_sql, &mut p, range, "ts");
+            let series = if downsample {
+                format!(
+                    "SELECT (ts / 60) * 60 AS ts, AVG(celsius) AS value
+                     FROM cpu_temp_samples{where_sql}
+                     GROUP BY ts / 60 ORDER BY ts ASC"
+                )
+            } else {
+                format!(
+                    "SELECT ts, celsius FROM cpu_temp_samples{where_sql} ORDER BY ts ASC LIMIT 5000"
+                )
+            };
+            let summary = format!(
+                "SELECT AVG(celsius), MIN(celsius), MAX(celsius), COUNT(*)
+                 FROM cpu_temp_samples{where_sql}"
+            );
+            (series, summary, p)
+        }
         "memory" => {
             let mut p: Vec<Box<dyn rusqlite::ToSql>> = Vec::new();
             let mut where_sql = String::from(" WHERE 1=1");
@@ -1392,6 +1444,21 @@ fn read_hourly_history(
                     THEN SUM(avg * sample_count) / SUM(sample_count) END,
                   MIN(min), MAX(max), COALESCE(SUM(sample_count), 0)
                  FROM cpu_stats_hourly{where_sql}"
+            );
+            (series, summary, p)
+        }
+        "cpu_temp" => {
+            let mut p: Vec<Box<dyn rusqlite::ToSql>> = Vec::new();
+            let mut where_sql = String::from(" WHERE 1=1");
+            append_range_col(&mut where_sql, &mut p, range, "hour_ts");
+            let series = format!(
+                "SELECT hour_ts, avg FROM cpu_temp_stats_hourly{where_sql} ORDER BY hour_ts ASC"
+            );
+            let summary = format!(
+                "SELECT CASE WHEN SUM(sample_count) > 0
+                    THEN SUM(avg * sample_count) / SUM(sample_count) END,
+                  MIN(min), MAX(max), COALESCE(SUM(sample_count), 0)
+                 FROM cpu_temp_stats_hourly{where_sql}"
             );
             (series, summary, p)
         }

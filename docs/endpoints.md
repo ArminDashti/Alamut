@@ -44,6 +44,7 @@ Default bind: `127.0.0.1:28437`
 | `GetHardwareInventory` | — | `HardwareInventory` |
 | `GetThermalSnapshot` | — | `ThermalSnapshot` |
 | `GetCpuHistory` | `{ range, start_ts?, end_ts? }` | `CpuHistory` |
+| `GetCpuTempHistory` | same | `CpuTempHistory` |
 | `GetMemoryHistory` | same | `MemoryHistory` |
 | `GetDiskHistory` | `{ disk_id?, kind, range, start_ts?, end_ts? }` | `DiskHistory` |
 
