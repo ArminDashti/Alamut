@@ -53,6 +53,44 @@ pub fn snapshot() -> ThermalSnapshot {
     }
 }
 
+/// Representative CPU temperature for history, mirroring the UI's
+/// "package first, then Tctl/Tdie, then average" preference.
+pub fn cpu_temperature_c(snap: &ThermalSnapshot) -> Option<f64> {
+    fn rank(name: &str) -> u8 {
+        let n = name.to_ascii_lowercase();
+        if n.contains("package") {
+            0
+        } else if n.contains("tctl") || n.contains("tdie") {
+            1
+        } else if n.contains("average") {
+            2
+        } else if n.contains("cpu") {
+            3
+        } else {
+            9
+        }
+    }
+
+    let mut best: Option<(u8, f64)> = None;
+    for sensor in &snap.sensors {
+        if sensor.hardware_kind != alamut_core::types::HardwareKind::Cpu {
+            continue;
+        }
+        let Some(celsius) = sensor.celsius.filter(|c| c.is_finite()) else {
+            continue;
+        };
+        let r = rank(&sensor.sensor_name);
+        let better = match best {
+            None => true,
+            Some((best_rank, _)) => r < best_rank,
+        };
+        if better {
+            best = Some((r, celsius));
+        }
+    }
+    best.map(|(_, celsius)| celsius)
+}
+
 #[cfg(windows)]
 fn snapshot_windows() -> ThermalSnapshot {
     let mut st = STATE.lock();

@@ -366,6 +366,14 @@ export type RpcRequest =
       };
     }
   | {
+      method: "GetCpuTempHistory";
+      params: {
+        range: HistoryRange;
+        start_ts: number | null;
+        end_ts: number | null;
+      };
+    }
+  | {
       method: "GetMemoryHistory";
       params: {
         range: HistoryRange;
@@ -546,6 +554,7 @@ export type RpcResponse =
   | { type: "HardwareInventory"; data: HardwareInventory }
   | { type: "ThermalSnapshot"; data: ThermalSnapshot }
   | { type: "CpuHistory"; data: SystemMetricHistory }
+  | { type: "CpuTempHistory"; data: SystemMetricHistory }
   | { type: "MemoryHistory"; data: SystemMetricHistory }
   | { type: "DiskHistory"; data: SystemMetricHistory }
   | {
