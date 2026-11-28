@@ -96,6 +96,16 @@ export interface AppSettings {
 
 export type DiskKind = "ssd" | "hdd";
 
+export interface PingLogEntry {
+  ts: number;
+  target: string;
+  nic_id: string | null;
+  nic_name: string | null;
+  rtt_ms: number | null;
+  success: boolean;
+  error: string | null;
+}
+
 export interface CpuSnapshot {
   brand: string;
   vendor_id: string;
@@ -286,6 +296,7 @@ export type RpcRequest =
         end_ts: number | null;
       };
     }
+  | { method: "GetRecentPings"; params?: { limit?: number } }
   | {
       method: "GetHttpLatencyHistory";
       params: {
@@ -421,6 +432,10 @@ export type RpcResponse =
         success: boolean;
         error: string | null;
       }[];
+    }
+  | {
+      type: "RecentPings";
+      data: PingLogEntry[];
     }
   | {
       type: "HttpLatencyHistory";
