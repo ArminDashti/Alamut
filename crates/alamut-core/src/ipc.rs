@@ -27,6 +27,9 @@ pub enum RpcRequest {
         start_ts: Option<i64>,
         end_ts: Option<i64>,
     },
+    GetRecentPings {
+        limit: Option<u32>,
+    },
     GetHttpLatencyHistory {
         nic_id: Option<String>,
         range: HistoryRange,
@@ -131,6 +134,7 @@ pub enum RpcResponse {
     Nic(NicInfo),
     BandwidthHistory(Vec<UsagePoint>),
     PingHistory(Vec<PingSample>),
+    RecentPings(Vec<PingLogEntry>),
     HttpLatencyHistory(Vec<HttpLatencySample>),
     LinkEvents(Vec<LinkEvent>),
     AppUsage(Vec<AppUsageRow>),

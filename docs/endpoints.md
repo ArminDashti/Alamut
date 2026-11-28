@@ -27,6 +27,7 @@ Default bind: `127.0.0.1:28437`
 | `SetNicEnabled` | `{ nic_id, enabled }` | `Ok` |
 | `GetBandwidthHistory` | `{ nic_id?, range, start_ts?, end_ts? }` | `BandwidthHistory` |
 | `GetPingHistory` | same | `PingHistory` |
+| `GetRecentPings` | `{ limit? }` | `RecentPings` |
 | `GetHttpLatencyHistory` | same | `HttpLatencyHistory` |
 | `GetLinkEvents` | same | `LinkEvents` |
 | `GetAppUsage` | `{ range, start_ts?, end_ts?, group_by, nic_id? }` | `AppUsage` |
