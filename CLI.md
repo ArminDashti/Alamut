@@ -68,34 +68,20 @@ cargo build --release -p alamut-cli
 ## Installation
 
 ### Local (Project Directory)
-Use the CLI directly from the project root:
-```powershell
-powershell -ExecutionPolicy Bypass -File .\alamut.ps1 <command>
-```
-
-Or use the batch wrapper:
+Use the batch wrapper from the project root (no PowerShell scripts):
 ```cmd
 alamut.bat <command>
 ```
 
 ### Global Installation
-Run the installation script to add `alamut` to your PATH:
+Put a one-line `alamut.cmd` shim in any folder on your `PATH`:
 
-**For current user:**
-```powershell
-.\scripts\install-cli.ps1
+```bat
+@echo off
+call "C:\path\to\Alamut\alamut.bat" %*
 ```
 
-**For system-wide installation (requires Administrator):**
-```powershell
-# Run PowerShell as Administrator
-.\scripts\install-cli.ps1
-```
-
-After installation, restart your terminal and use:
-```cmd
-alamut <command>
-```
+After that, `alamut <command>` works from any terminal. No installation script is required.
 
 ## Commands
 
