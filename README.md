@@ -90,13 +90,13 @@ The API is the only process that touches hardware, runs tools, or writes history
    cargo build --release -p alamut-api -p alamut-cli
    ```
 
-3. In an **elevated** PowerShell, install or update the service.
+3. In an **elevated** Command Prompt, install or update the service.
 
-   ```powershell
-   .\scripts\reinstall-windows-service.ps1
+   ```bat
+   .\alamut.bat reinstall
    ```
 
-   The script stops the previous service, copies the API, the thermal helper, the speedtest CLI, and the built dashboard into the install directory (`%LOCALAPPDATA%\Alamut`), registers the `Alamut` service, and starts it.
+   It stops the previous service, copies the API, the thermal helper, the speedtest CLI, and the built dashboard into the install directory (`%LOCALAPPDATA%\Alamut`), registers the `Alamut` service, and starts it.
 
 4. Open the dashboard at <http://alamut.local> or <http://127.0.0.1:28437>.
 
@@ -108,35 +108,33 @@ CPU, motherboard, and DIMM temperatures need the signed [PawnIO](https://pawnio.
 
 If Windows Defender's Controlled Folder Access is enabled, it can log "blocked alamut-hwmon.exe from making changes to memory" (event 1127) and interrupt temperature reads. Allow only the helper once from an elevated shell:
 
-```powershell
-.\alamut.ps1 defender
+```bat
+.\alamut.bat defender
 ```
 
-Undo with `.\alamut.ps1 defender --remove`. No Defender folder exclusion is used.
+Undo with `.\alamut.bat defender --remove`. No Defender folder exclusion is used.
 
 ## CLI
 
-The wrapper `alamut.ps1` resolves the built binaries for you:
+The batch wrapper `alamut.bat` resolves the built binaries for you (no PowerShell scripts in the repo):
 
-```powershell
-.\alamut.ps1 status
-.\alamut.ps1 overview
-.\alamut.ps1 network live
-.\alamut.ps1 tui
-.\alamut.ps1 doctor --fix
-.\alamut.ps1 help
+```bat
+.\alamut.bat status
+.\alamut.bat overview
+.\alamut.bat network live
+.\alamut.bat tui
+.\alamut.bat help
 ```
 
 | Command | Purpose |
 | --- | --- |
-| `run` / `stop` | Start or stop the API service |
-| `status` | Service and WebUI state |
+| `start` / `stop` | Start or stop the API service |
+| `status` | Service state |
+| `install` / `reinstall` | Copy binaries and dashboard, register the service |
 | `overview` | Service, CPU, memory, disks, and adapters at a glance |
 | `network live` | Stream per-adapter throughput |
 | `tui` | Full-screen terminal dashboard |
-| `update` | Rebuild and restart after pulling new code |
-| `reinstall` | Reinstall the service (`--remove-data=no` keeps history) |
-| `doctor` | Diagnostics, with `--fix` for simple repairs |
+| `update` | Rebuild release binaries and dashboard, then reinstall |
 | `defender` | Allow the thermal helper in Defender Controlled Folder Access (`--remove` undoes it) |
 | `remove --purge` | Uninstall and delete the data directory |
 
@@ -196,9 +194,9 @@ If the Rust toolchain links against MSVC instead of GNU, pass `--target x86_64-p
 | `tools/alamut-hwmon/` | .NET thermal helper around LibreHardwareMonitor |
 | `src/`, `public/`, `index.html` | React + Vite + Tailwind dashboard |
 | `electron/`, `electron-builder.json` | Optional desktop shell |
-| `scripts/` | Service install and maintenance scripts |
+| `scripts/` | Maintenance helpers |
 | `docs/` | Collector, core, endpoint, and code-signing notes |
-| `alamut.ps1`, `alamut.bat` | CLI wrappers |
+| `alamut.bat` | CLI wrapper (batch) |
 
 ## Data and privacy
 
@@ -211,12 +209,11 @@ If the Rust toolchain links against MSVC instead of GNU, pass `--target x86_64-p
 
 | Symptom | Fix |
 | --- | --- |
-| `alamut` not found | Use `.\alamut.ps1`, or open a new terminal after the installer updates `PATH` |
-| Service changes fail | Run PowerShell as Administrator |
-| API unreachable | `.\alamut.ps1 status`, then `.\alamut.ps1 doctor` |
+| `alamut` not found | Use `.\alamut.bat`, or open a new terminal after adding the shim to `PATH` |
+| Service changes fail | Run the terminal as Administrator |
+| API unreachable | `.\alamut.bat status`, then `.\alamut.bat restart` |
 | CPU or motherboard temperatures empty | Install the PawnIO driver, then restart the service |
-| Defender blocks `alamut-hwmon.exe` (event 1127) | Run `.\alamut.ps1 defender` elevated to allow just that helper |
-| Stale WebUI PID | `.\alamut.ps1 doctor --fix` |
+| Defender blocks `alamut-hwmon.exe` (event 1127) | Run `.\alamut.bat defender` elevated to allow just that helper |
 
 ## Contributing
 
