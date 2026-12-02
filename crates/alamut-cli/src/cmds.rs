@@ -729,12 +729,12 @@ pub async fn cmd_machine(api: &ApiClient, as_json: bool) -> Result<()> {
 
 // ------------------------------------------------------------------ rebuild
 
-/// ponytail: shells out to the existing reinstall script (build → uninstall → install → start),
-/// then relaunches alamut-cli. Paths are baked at compile time from the workspace layout;
-/// a relocated binary needs them passed in instead.
+/// Shells out to `alamut.bat reinstall` (stop → copy → install → start), then
+/// rebuilds and relaunches `alamut-cli`. Paths are baked at compile time from
+/// the workspace layout; a relocated binary needs them passed in instead.
 pub async fn cmd_rebuild() -> Result<()> {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("..");
-    let script = root.join("scripts").join("reinstall-windows-service.ps1");
+    let wrapper = root.join("alamut.bat");
 
     println!("{} {}", cyan("◈"), dim("closing running alamut-api / alamut-cli instances"));
     let me = std::process::id().to_string();
@@ -744,10 +744,9 @@ pub async fn cmd_rebuild() -> Result<()> {
         .status();
     let _ = std::process::Command::new("taskkill").args(["/F", "/IM", "alamut-api.exe"]).status();
 
-    println!("{} {}", cyan("◈"), dim(&format!("rebuild via {}", script.display())));
-    let status = std::process::Command::new("powershell")
-        .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"])
-        .arg(&script)
+    println!("{} {}", cyan("◈"), dim(&format!("rebuild via {}", wrapper.display())));
+    let status = std::process::Command::new("cmd")
+        .args(["/C", &format!("\"{}\" reinstall", wrapper.display())])
         .status()?;
     anyhow::ensure!(status.success(), "rebuild failed ({status}) — run from an elevated shell");
 
