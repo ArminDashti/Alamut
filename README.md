@@ -106,6 +106,14 @@ To change the data location, set the machine variable `ALAMUT_API_DATA_DIR` befo
 
 CPU, motherboard, and DIMM temperatures need the signed [PawnIO](https://pawnio.eu/) driver, which LibreHardwareMonitor 0.9.6 uses in place of the old WinRing0 driver. Without it, Alamut still reports NVMe, GPU, and battery sensors. Nothing else in the application needs a kernel driver.
 
+If Windows Defender's Controlled Folder Access is enabled, it can log "blocked alamut-hwmon.exe from making changes to memory" (event 1127) and interrupt temperature reads. Allow only the helper once from an elevated shell:
+
+```powershell
+.\alamut.ps1 defender
+```
+
+Undo with `.\alamut.ps1 defender --remove`. No Defender folder exclusion is used.
+
 ## CLI
 
 The wrapper `alamut.ps1` resolves the built binaries for you:
@@ -129,6 +137,7 @@ The wrapper `alamut.ps1` resolves the built binaries for you:
 | `update` | Rebuild and restart after pulling new code |
 | `reinstall` | Reinstall the service (`--remove-data=no` keeps history) |
 | `doctor` | Diagnostics, with `--fix` for simple repairs |
+| `defender` | Allow the thermal helper in Defender Controlled Folder Access (`--remove` undoes it) |
 | `remove --purge` | Uninstall and delete the data directory |
 
 Headless commands accept `--json` for scripting. See [CLI.md](CLI.md) for the full reference and the TUI key map (`1`-`7`, `Tab`, `r`, `?`, `q`).
@@ -138,7 +147,7 @@ Headless commands accept `--json` for scripting. See [CLI.md](CLI.md) for the fu
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `ALAMUT_API_BIND` | `127.0.0.1:28437` | API listen address |
-| `ALAMUT_API_DATA_DIR` | `%ProgramData%\Alamut\AlamutApi\` | Data directory and SQLite database |
+| `ALAMUT_API_DATA_DIR` | `%LOCALAPPDATA%\Alamut\data\` | Data directory and SQLite database |
 | `ALAMUT_API_URL` / `ALAMUT_API_BASE` | `http://127.0.0.1:28437` | Endpoint used by the CLI |
 | `ALAMUT_HWMON_PATH` | next to `alamut-api.exe` | Override the thermal helper path |
 | `VITE_ALAMUT_API_URL` | same origin in development | API origin for the dashboard build |
@@ -206,6 +215,7 @@ If the Rust toolchain links against MSVC instead of GNU, pass `--target x86_64-p
 | Service changes fail | Run PowerShell as Administrator |
 | API unreachable | `.\alamut.ps1 status`, then `.\alamut.ps1 doctor` |
 | CPU or motherboard temperatures empty | Install the PawnIO driver, then restart the service |
+| Defender blocks `alamut-hwmon.exe` (event 1127) | Run `.\alamut.ps1 defender` elevated to allow just that helper |
 | Stale WebUI PID | `.\alamut.ps1 doctor --fix` |
 
 ## Contributing
