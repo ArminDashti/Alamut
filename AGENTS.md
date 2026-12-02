@@ -130,3 +130,7 @@ After any change, always:
 2. Create a pull request for it.
 3. Merge the pull request into the `main` branch.
 4. Make sure everything is committed and pushed to GitHub, and that local `main` is pulled and in sync with `origin/main`.
+
+## Local workflow (user rules)
+- No PowerShell scripts in this repo: do not add or keep `.ps1` files. Use `alamut.bat`, Rust, or cmd.
+- After every change, reinstall the app on this machine: `npm run build`, `cargo build --release -p alamut-api -p alamut-cli`, then `alamut.bat reinstall` elevated, and verify the service and the affected page.
