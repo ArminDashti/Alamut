@@ -399,6 +399,34 @@ function Invoke-Remove {
  if ($left -eq 0) { Write-Host "Clean." -ForegroundColor Green; exit 0 }
  exit 1
 }
+function Invoke-Defender {
+ param([string[]]$Extra)
+ if (-not (Test-Admin)) { Write-Host "Error: changing Defender settings needs an elevated (Administrator) shell." -ForegroundColor Red; return 1 }
+ $dir = (Get-Config).installDir
+ if (-not $dir) { $dir = $InstallChoices['1'] }
+ $helper = Join-Path (Join-Path $dir 'alamut-hwmon') 'alamut-hwmon.exe'
+ if (-not (Test-Path -LiteralPath $helper)) {
+  Write-Host "Error: alamut-hwmon.exe not found at $helper. Run: alamut install" -ForegroundColor Red
+  return 4
+ }
+ try { $prefs = Get-MpPreference } catch {
+  Write-Host "Error: Microsoft Defender settings are not available on this machine." -ForegroundColor Red
+  return 3
+ }
+ if (Has-Switch $Extra @('remove')) {
+  Remove-MpPreference -ControlledFolderAccessAllowedApplications $helper
+  Write-Host "Removed the Controlled Folder Access allowance for $helper"
+  return 0
+ }
+ if ($prefs.EnableControlledFolderAccess -eq 0) {
+  Write-Host "Controlled Folder Access is off; nothing to allow."
+  return 0
+ }
+ Add-MpPreference -ControlledFolderAccessAllowedApplications $helper
+ Write-Host "Allowed in Controlled Folder Access: $helper"
+ Write-Host "Thermal sensors can read CPU and board temperatures without Defender blocking the helper."
+ return 0
+}
 function Invoke-Doctor {
  param([string[]]$Extra)
  $fix = Has-Switch $Extra @('fix')
@@ -512,6 +540,7 @@ function Show-Help {
  Write-Host ""
  Write-Host "App:"
  Write-Host "  doctor [--fix]    Diagnostics; --fix repairs stale pid, config, state dir"
+ Write-Host "  defender [--remove]   Allow (or undo) the thermal helper in Defender Controlled Folder Access (elevated)"
  Write-Host "  version           Print CLI, service and WebUI build versions"
  Write-Host "  help              Show this help message"
  Write-Host ""
@@ -565,6 +594,7 @@ switch ($Command) {
  'rebuild'   { Invoke-Update }
  'remove'    { Invoke-Remove -Extra $Args }
  'doctor'    { exit (Invoke-Doctor $Args) }
+ 'defender'  { exit (Invoke-Defender $Args) }
  'install'   { exit ([int](-not (Invoke-Install $Args))) }
  'uninstall' { Invoke-Api @('uninstall') }
  'api'       {
