@@ -26,9 +26,6 @@ const CHART_RANGES: { id: HistoryRange; label: string }[] = [
   { id: "months", label: "30D" },
 ];
 
-const MAX_THERMAL_ROWS = 10;
-const MAX_PROCESS_ROWS = 8;
-
 const THEME_FALLBACK = {
   primary: "#3d9cf0",
   warning: "#e6b84d",
@@ -48,6 +45,11 @@ const emptySummary = (): MetricSummary => ({
 function clampPct(value: number): number {
   if (!Number.isFinite(value)) return 0;
   return Math.max(0, Math.min(100, value));
+}
+
+function clampInt(value: number, min: number, max: number): number {
+  if (!Number.isFinite(value)) return min;
+  return Math.max(min, Math.min(max, Math.floor(value)));
 }
 
 function formatBrand(brand: string): string {
@@ -436,15 +438,23 @@ export function CpuPage() {
   const [todaySeries, setTodaySeries] = useState<SystemMetricPoint[]>([]);
   const [yesterdayAvg, setYesterdayAvg] = useState<number | null>(null);
   const [chartWidth, setChartWidth] = useState(0);
+  const [chartHeight, setChartHeight] = useState(0);
+  const [processListHeight, setProcessListHeight] = useState(0);
+  const [thermalListHeight, setThermalListHeight] = useState(0);
   const chartWrapRef = useRef<HTMLDivElement | null>(null);
+  const processListRef = useRef<HTMLDivElement | null>(null);
+  const thermalListRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     const element = chartWrapRef.current;
     if (!element) return;
     const observer = new ResizeObserver((entries) => {
       const width = entries[0]?.contentRect.width ?? element.clientWidth;
-      const rounded = Math.floor(width);
-      setChartWidth((current) => (current === rounded ? current : rounded));
+      const height = entries[0]?.contentRect.height ?? element.clientHeight;
+      const roundedWidth = Math.floor(width);
+      const roundedHeight = Math.floor(height);
+      setChartWidth((current) => (current === roundedWidth ? current : roundedWidth));
+      setChartHeight((current) => (current === roundedHeight ? current : roundedHeight));
     });
     observer.observe(element);
     return () => observer.disconnect();
@@ -578,6 +588,9 @@ export function CpuPage() {
 
   const cpuSensor = useMemo(() => pickCpuSensor(sensors), [sensors]);
 
+  const thermalPerColumn = clampInt((thermalListHeight - 56) / 21, 2, 12);
+  const thermalShown = thermalPerColumn * 2;
+
   const thermalView = useMemo(() => {
     const excludeId = cpuSensor?.id;
     const groups = tempGroups
@@ -587,21 +600,38 @@ export function CpuPage() {
       }))
       .filter((group) => group.sensors.length > 0);
 
+    const totalFiltered = groups.reduce((sum, group) => sum + group.sensors.length, 0);
+
     const rows = groups
       .flatMap((group) => group.sensors.map((sensor) => ({ sensor, group })))
       .sort((a, b) => (b.sensor.celsius ?? -Infinity) - (a.sensor.celsius ?? -Infinity));
 
-    const shown = rows.slice(0, MAX_THERMAL_ROWS);
-    const shownIds = new Set(shown.map((row) => row.sensor.id));
-    const shownGroups = groups
-      .map((group) => ({
-        ...group,
-        sensors: group.sensors.filter((sensor) => shownIds.has(sensor.id)),
-      }))
-      .filter((group) => group.sensors.length > 0);
+    const buildGroups = (rowsToShow: typeof rows) => {
+      const ids = new Set(rowsToShow.map((row) => row.sensor.id));
+      return groups
+        .map((group) => ({
+          ...group,
+          sensors: group.sensors.filter((sensor) => ids.has(sensor.id)),
+        }))
+        .filter((group) => group.sensors.length > 0);
+    };
 
-    return { shownGroups, hidden: rows.length - shown.length };
-  }, [tempGroups, cpuSensor]);
+    let limit = Math.min(thermalShown, rows.length);
+    let shownGroups = buildGroups(rows.slice(0, limit));
+    while (limit > 0 && limit + shownGroups.length > thermalShown) {
+      limit -= 1;
+      shownGroups = buildGroups(rows.slice(0, limit));
+    }
+
+    const shown = shownGroups.reduce((sum, group) => sum + group.sensors.length, 0);
+
+    return {
+      shownGroups,
+      total: totalFiltered,
+      shown,
+      hidden: Math.max(0, totalFiltered - shown),
+    };
+  }, [tempGroups, cpuSensor, thermalShown]);
 
   const brand = formatBrand(snap?.brand || "—");
   const vendor = snap?.vendor_id || "—";
@@ -635,7 +665,8 @@ export function CpuPage() {
 
   const topProcesses = snap?.top_processes ?? [];
   const topProcess = topProcesses[0];
-  const visibleProcesses = topProcesses.slice(0, MAX_PROCESS_ROWS);
+  const processRows = clampInt(processListHeight / 30, 3, 20);
+  const visibleProcesses = topProcesses.slice(0, processRows);
   const hiddenProcesses = topProcesses.length - visibleProcesses.length;
   const maxProcess = visibleProcesses.reduce(
     (max, process) => Math.max(max, clampPct(process.cpu_percent)),
@@ -645,14 +676,32 @@ export function CpuPage() {
   const activeRangeLabel =
     CHART_RANGES.find((entry) => entry.id === range)?.label ?? "Today";
 
-  return (
-    <div className="grid grid-cols-12 gap-3">
-      {error && (
-        <p className="col-span-12 text-sm text-[var(--color-destructive)]">{error}</p>
-      )}
+  useEffect(() => {
+    const processEl = processListRef.current;
+    const thermalEl = thermalListRef.current;
+    if (!processEl && !thermalEl) return;
+    const observer = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        const height = Math.floor(entry.contentRect.height);
+        if (entry.target === processEl) {
+          setProcessListHeight((current) => (current === height ? current : height));
+        } else if (entry.target === thermalEl) {
+          setThermalListHeight((current) => (current === height ? current : height));
+        }
+      }
+    });
+    if (processEl) observer.observe(processEl);
+    if (thermalEl) observer.observe(thermalEl);
+    return () => observer.disconnect();
+  }, [topProcesses.length, sensors.length]);
 
-      <Card className="col-span-12 h-full">
-        <CardContent className="px-4 py-3">
+  return (
+    <div className="flex h-[calc(100dvh-2.5rem)] min-h-0 flex-col gap-3 overflow-hidden">
+      {error && <p className="text-sm text-[var(--color-destructive)]">{error}</p>}
+
+      <div className="grid min-h-0 flex-1 grid-cols-12 grid-rows-[auto_minmax(0,1.3fr)_minmax(0,1fr)_auto] gap-3">
+      <Card className="col-span-12 min-h-0 overflow-hidden">
+        <CardContent className="min-h-0 px-4 py-3">
           <div className="flex flex-col gap-4 xl:flex-row xl:items-stretch">
             <div className="flex min-w-0 flex-col justify-between gap-3 xl:w-[31%]">
               <div className="flex items-center gap-3">
@@ -740,7 +789,7 @@ export function CpuPage() {
         </CardContent>
       </Card>
 
-      <Card className="col-span-12 flex h-full min-w-0 flex-col overflow-hidden xl:col-span-8">
+      <Card className="col-span-12 flex min-h-0 min-w-0 flex-col overflow-hidden xl:col-span-8">
         <CardHeader className="flex flex-col gap-2 px-4 py-3 pb-1 sm:flex-row sm:items-center sm:justify-between">
           <div className="min-w-0">
             <CardTitle className="text-sm font-medium">Load history</CardTitle>
@@ -782,24 +831,24 @@ export function CpuPage() {
             ))}
           </div>
         </CardHeader>
-        <CardContent className="flex min-w-0 flex-1 flex-col px-4 py-3 pt-1">
+        <CardContent className="flex min-h-0 min-w-0 flex-1 flex-col px-4 py-3 pt-1">
           <div
             ref={chartWrapRef}
-            className="min-h-[240px] w-full min-w-0"
+            className="flex-1 min-h-[120px] min-w-0"
             role="img"
             aria-label="CPU utilization and temperature over time"
           >
             {series.length === 0 ? (
-              <div className="flex h-[240px] items-center justify-center text-sm text-[var(--color-muted-foreground)]">
+              <div className="flex h-full min-h-[120px] items-center justify-center text-sm text-[var(--color-muted-foreground)]">
                 No samples for this range yet.
               </div>
             ) : chartWidth > 0 ? (
               <ReactECharts
-                key={chartWidth}
+                key={`${chartWidth}x${chartHeight}`}
                 option={option}
                 notMerge
                 lazyUpdate
-                style={{ width: chartWidth, height: 240 }}
+                style={{ width: chartWidth, height: Math.max(chartHeight, 120) }}
               />
             ) : null}
           </div>
@@ -812,7 +861,7 @@ export function CpuPage() {
         </CardContent>
       </Card>
 
-      <Card className="col-span-12 flex h-full flex-col xl:col-span-4">
+      <Card className="col-span-12 flex min-h-0 flex-col overflow-hidden xl:col-span-4">
         <CardHeader className="flex-row items-center justify-between gap-2 px-4 py-3 pb-1">
           <CardTitle className="text-sm font-medium">Cores</CardTitle>
           <div className="text-right text-[10px] leading-tight text-[var(--color-muted-foreground)]">
@@ -826,14 +875,17 @@ export function CpuPage() {
             )}
           </div>
         </CardHeader>
-        <CardContent className="flex flex-1 flex-col px-4 py-3 pt-1">
+        <CardContent className="flex min-h-0 flex-1 flex-col px-4 py-3 pt-1">
           {cores.length === 0 ? (
             <div className="flex flex-1 items-center justify-center py-6 text-sm text-[var(--color-muted-foreground)]">
               No per-core samples yet.
             </div>
           ) : (
             <div
-              className={cn("grid flex-1 auto-rows-fr gap-1.5", coreGridClass(cores.length))}
+              className={cn(
+                "grid min-h-0 flex-1 auto-rows-fr gap-1.5 overflow-hidden",
+                coreGridClass(cores.length),
+              )}
             >
               {cores.map((value, index) => (
                 <CoreTile key={index} index={index} value={value} />
@@ -843,28 +895,28 @@ export function CpuPage() {
         </CardContent>
       </Card>
 
-      <Card className="col-span-12 flex h-full flex-col xl:col-span-7">
+      <Card className="col-span-12 flex min-h-0 flex-col overflow-hidden xl:col-span-7">
         <CardHeader className="flex-row items-center justify-between gap-2 px-4 py-3 pb-1">
           <CardTitle className="text-sm font-medium">Top processes</CardTitle>
           <span className="text-[10px] text-[var(--color-muted-foreground)]">
             {topProcesses.length} {topProcesses.length === 1 ? "process" : "processes"}
           </span>
         </CardHeader>
-        <CardContent className="flex flex-1 flex-col px-4 py-3 pt-1">
+        <CardContent className="flex min-h-0 flex-1 flex-col px-4 py-3 pt-1">
           {topProcesses.length === 0 ? (
             <div className="flex flex-1 items-center justify-center py-6 text-sm text-[var(--color-muted-foreground)]">
               No process samples yet.
             </div>
           ) : (
-            <>
-              <ul className="space-y-0.5">
+            <div ref={processListRef} className="flex min-h-0 flex-1 flex-col">
+              <ul className="flex min-h-0 flex-1 flex-col overflow-hidden">
                 {visibleProcesses.map((process, index) => {
                   const pct = clampPct(process.cpu_percent);
                   const width = maxProcess > 0 ? (pct / maxProcess) * 100 : 0;
                   return (
                     <li
                       key={`${process.process_name}-${index}`}
-                      className="flex items-center gap-2 py-1.5 text-sm"
+                      className="flex min-h-0 flex-1 items-center gap-2 text-sm"
                     >
                       <span className="w-4 shrink-0 text-right text-[10px] tabular-nums text-[var(--color-muted-foreground)]">
                         {index + 1}
@@ -893,26 +945,26 @@ export function CpuPage() {
                   +{hiddenProcesses} more processes
                 </p>
               )}
-            </>
+            </div>
           )}
         </CardContent>
       </Card>
 
-      <Card className="col-span-12 flex h-full flex-col xl:col-span-5">
+      <Card className="col-span-12 flex min-h-0 flex-col overflow-hidden xl:col-span-5">
         <CardHeader className="flex-row items-center justify-between gap-2 px-4 py-3 pb-1">
           <CardTitle className="text-sm font-medium">Thermals</CardTitle>
           <span className="text-[10px] text-[var(--color-muted-foreground)]">
-            {sensors.length} {sensors.length === 1 ? "sensor" : "sensors"}
+            {thermalView.total} {thermalView.total === 1 ? "sensor" : "sensors"}
           </span>
         </CardHeader>
-        <CardContent className="flex flex-1 flex-col px-4 py-3 pt-1">
+        <CardContent className="flex min-h-0 flex-1 flex-col px-4 py-3 pt-1">
           {sensors.length === 0 ? (
             <div className="flex flex-1 items-center justify-center py-4 text-center text-sm text-[var(--color-muted-foreground)]">
               No temperature sensors reported. Alamut tried LibreHardwareMonitor and the native
               Windows ACPI thermal interface, but this machine did not expose a readable sensor.
             </div>
           ) : (
-            <div className="flex flex-col gap-3">
+            <div ref={thermalListRef} className="flex min-h-0 flex-1 flex-col gap-2">
               <div className="flex items-end justify-between gap-3 rounded-lg border border-[var(--color-border)] bg-[var(--color-muted)]/25 px-3 py-2">
                 <div className="min-w-0">
                   <div className="truncate text-[10px] font-semibold uppercase tracking-wide text-[var(--color-muted-foreground)]">
@@ -931,7 +983,7 @@ export function CpuPage() {
               </div>
 
               {thermalView.shownGroups.length > 0 && (
-                <div className="columns-2 gap-x-6">
+                <div className="min-h-0 flex-1 overflow-hidden columns-2 gap-x-6">
                   {thermalView.shownGroups.map((group) => (
                     <Fragment key={group.key}>
                       <div className="mt-1 mb-0.5 flex items-baseline justify-between gap-2 border-b border-[var(--color-border)] pb-0.5 break-inside-avoid first:mt-0">
@@ -976,18 +1028,13 @@ export function CpuPage() {
         </CardContent>
       </Card>
 
-      <Card className="col-span-12 flex h-full flex-col">
-        <CardHeader className="flex flex-col gap-2 px-4 py-3 pb-1 sm:flex-row sm:items-center sm:justify-between">
+      <Card className="col-span-12 flex min-h-0 flex-col overflow-hidden">
+        <CardHeader className="flex-row items-center justify-between px-4 py-2 pb-1">
           <CardTitle className="text-sm font-medium">
             Period averages · {activeRangeLabel}
           </CardTitle>
-          <div className="flex items-center gap-2 text-[10px] text-[var(--color-muted-foreground)]">
-            <span>Lower</span>
-            <div className="h-1.5 w-24 rounded-full bg-gradient-to-r from-[var(--color-primary)]/15 to-[var(--color-primary)]" />
-            <span>Higher</span>
-          </div>
         </CardHeader>
-        <CardContent className="px-4 py-3 pt-1">
+        <CardContent className="min-h-0 px-4 py-2 pt-1">
           <LatencyPeriodGrid
             rows={["CPU"]}
             columns={columns}
@@ -997,6 +1044,7 @@ export function CpuPage() {
           />
         </CardContent>
       </Card>
+      </div>
     </div>
   );
 }
