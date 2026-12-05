@@ -202,11 +202,34 @@ fn classify_power_event(id: u32, message: &str) -> PowerEventKind {
     }
 }
 
+/// Parse a PowerShell `.NET` JSON date such as `/Date(1796488138430)/`,
+/// `\/Date(1796488138430)\/`, or `/Date(1796488138430+0330)/`. The value
+/// inside the parentheses is Unix milliseconds; an optional trailing UTC
+/// offset is ignored. Returns whole seconds (`millis / 1000`).
+fn parse_dotnet_json_date(raw: &str) -> Option<i64> {
+    let unescaped = raw.trim().replace("\\/", "/");
+    let inner_start = unescaped.find("Date(")? + "Date(".len();
+    let rest = &unescaped[inner_start..];
+    let inner_end = rest.find(')')?;
+    let inner = &rest[..inner_end];
+    // Keep the signed millisecond value, drop any trailing zone offset.
+    let digits_end = inner
+        .char_indices()
+        .find(|(i, c)| *i > 0 && (*c == '+' || *c == '-'))
+        .map(|(i, _)| i)
+        .unwrap_or(inner.len());
+    let millis: i64 = inner[..digits_end].trim().parse().ok()?;
+    Some(millis / 1000)
+}
+
 fn parse_ps_time(raw: &str) -> Option<i64> {
     if let Ok(dt) = DateTime::parse_from_rfc3339(raw) {
         return Some(dt.timestamp());
     }
-    if let Ok(dt) = chrono::NaiveDateTime::parse_from_str(raw, "%m/%d/%Y %H:%M:%S %p") {
+    if let Some(ts) = parse_dotnet_json_date(raw) {
+        return Some(ts);
+    }
+    if let Ok(dt) = chrono::NaiveDateTime::parse_from_str(raw, "%m/%d/%Y %I:%M:%S %p") {
         return Local
             .from_local_datetime(&dt)
             .single()
@@ -219,6 +242,69 @@ fn parse_ps_time(raw: &str) -> Option<i64> {
             .map(|d| d.timestamp());
     }
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_dotnet_json_date_plain() {
+        assert_eq!(parse_ps_time("/Date(1796488138430)/"), Some(1_796_488_138));
+    }
+
+    #[test]
+    fn parses_dotnet_json_date_escaped() {
+        assert_eq!(
+            parse_ps_time("\\/Date(1796488138430)\\/"),
+            Some(1_796_488_138)
+        );
+    }
+
+    #[test]
+    fn parses_dotnet_json_date_with_offset() {
+        assert_eq!(
+            parse_ps_time("/Date(1796488138430+0330)/"),
+            Some(1_796_488_138)
+        );
+    }
+
+    #[test]
+    fn parses_rfc3339() {
+        assert_eq!(parse_ps_time("1970-01-01T00:00:01Z"), Some(1));
+        assert_eq!(parse_ps_time("1970-01-01T03:30:01+03:30"), Some(1));
+    }
+
+    #[test]
+    fn parses_naive_us_format() {
+        let raw = "12/06/2026 01:30:00 PM";
+        let dt = chrono::NaiveDateTime::parse_from_str(raw, "%m/%d/%Y %I:%M:%S %p")
+            .expect("parse reference timestamp");
+        let expected = Local
+            .from_local_datetime(&dt)
+            .single()
+            .expect("local timestamp")
+            .timestamp();
+        assert_eq!(parse_ps_time(raw), Some(expected));
+    }
+
+    #[test]
+    fn parses_naive_iso_format() {
+        let raw = "2026-12-06 13:30:00";
+        let dt = chrono::NaiveDateTime::parse_from_str(raw, "%Y-%m-%d %H:%M:%S")
+            .expect("parse reference timestamp");
+        let expected = Local
+            .from_local_datetime(&dt)
+            .single()
+            .expect("local timestamp")
+            .timestamp();
+        assert_eq!(parse_ps_time(raw), Some(expected));
+    }
+
+    #[test]
+    fn rejects_unrecognized_time() {
+        assert_eq!(parse_ps_time("not a timestamp"), None);
+    }
 }
 
 fn power_event_message_line(s: &str) -> String {
