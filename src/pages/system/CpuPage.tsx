@@ -1,6 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import ReactECharts from "echarts-for-react";
-import { ArrowDown, ArrowUp, Clock } from "lucide-react";
 import { HwVendorLogo } from "@/components/HwVendorLogo";
 import { matchHwVendor } from "@/lib/hwVendor";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -16,7 +15,7 @@ import {
   type ThermalSnapshot,
 } from "@/lib/api";
 import { aggregateGrid, buildPeriodColumns } from "@/lib/latencyPeriod";
-import { formatPercent } from "@/lib/systemMetrics";
+import { formatPercent, summarizeSeries } from "@/lib/systemMetrics";
 import { formatCelsius, groupByHardware, kindLabel, pickCpuSensor } from "@/lib/thermal";
 import { cn } from "@/lib/utils";
 
@@ -26,6 +25,18 @@ const CHART_RANGES: { id: HistoryRange; label: string }[] = [
   { id: "week", label: "7D" },
   { id: "months", label: "30D" },
 ];
+
+const MAX_THERMAL_ROWS = 10;
+const MAX_PROCESS_ROWS = 8;
+
+const THEME_FALLBACK = {
+  primary: "#3d9cf0",
+  warning: "#e6b84d",
+  border: "#243049",
+  muted: "#8b9bb4",
+  card: "#121a2b",
+  foreground: "#e8eef8",
+} as const;
 
 const emptySummary = (): MetricSummary => ({
   avg: null,
@@ -43,19 +54,63 @@ function formatBrand(brand: string): string {
   return brand.replace(/\(R\)/gi, "®").replace(/\(TM\)/gi, "™");
 }
 
-type CoreBand = "low" | "medium" | "high";
-
-function coreBand(pct: number): CoreBand {
-  if (pct >= 55) return "high";
-  if (pct >= 35) return "medium";
-  return "low";
+function formatFrequency(mhz: number | null): string {
+  if (mhz == null || !Number.isFinite(mhz)) return "—";
+  if (mhz >= 1000) {
+    return `${(mhz / 1000).toFixed(2).replace(/\.?0+$/, "")} GHz`;
+  }
+  return `${Math.round(mhz)} MHz`;
 }
 
-const CORE_BAR: Record<CoreBand, string> = {
-  high: "bg-blue-500",
-  medium: "bg-sky-400",
-  low: "bg-emerald-400",
-};
+function utilState(value: number): { label: string; tone: string } {
+  const pct = clampPct(value);
+  if (pct <= 10) {
+    return { label: "Idle", tone: "bg-[var(--color-success)]/15 text-[var(--color-success)]" };
+  }
+  if (pct <= 40) {
+    return { label: "Light", tone: "bg-[var(--color-primary)]/15 text-[var(--color-primary)]" };
+  }
+  if (pct <= 75) {
+    return {
+      label: "Busy",
+      tone: "bg-[var(--color-muted)] text-[var(--color-foreground)]",
+    };
+  }
+  return {
+    label: "Heavy",
+    tone: "bg-[var(--color-destructive)]/15 text-[var(--color-destructive)]",
+  };
+}
+
+function coreGridClass(count: number): string {
+  if (count > 16) {
+    return "grid-cols-4 sm:grid-cols-4 md:grid-cols-8 xl:grid-cols-5";
+  }
+  return "grid-cols-4 sm:grid-cols-4 md:grid-cols-8 xl:grid-cols-4";
+}
+
+function readCssVar(name: string, fallback: string): string {
+  if (typeof window === "undefined") return fallback;
+  const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  return value || fallback;
+}
+
+function withAlpha(color: string, alpha: number): string {
+  const hex = color.trim();
+  if (/^#[0-9a-f]{6}$/i.test(hex)) {
+    const r = Number.parseInt(hex.slice(1, 3), 16);
+    const g = Number.parseInt(hex.slice(3, 5), 16);
+    const b = Number.parseInt(hex.slice(5, 7), 16);
+    return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+  }
+  if (/^#[0-9a-f]{3}$/i.test(hex)) {
+    const r = Number.parseInt(hex[1]! + hex[1]!, 16);
+    const g = Number.parseInt(hex[2]! + hex[2]!, 16);
+    const b = Number.parseInt(hex[3]! + hex[3]!, 16);
+    return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+  }
+  return hex;
+}
 
 function axisBounds(range: HistoryRange): { min?: number; max?: number } {
   const now = new Date();
@@ -92,7 +147,14 @@ function chartOption(
   range: HistoryRange,
   tempPoints: SystemMetricPoint[],
 ) {
+  const primary = readCssVar("--color-primary", THEME_FALLBACK.primary);
+  const warning = readCssVar("--color-warning", THEME_FALLBACK.warning);
+  const border = readCssVar("--color-border", THEME_FALLBACK.border);
+  const muted = readCssVar("--color-muted-foreground", THEME_FALLBACK.muted);
+  const card = readCssVar("--color-card", THEME_FALLBACK.card);
+  const foreground = readCssVar("--color-foreground", THEME_FALLBACK.foreground);
   const bounds = axisBounds(range);
+
   const series: Record<string, unknown>[] = [
     {
       name: "CPU",
@@ -101,9 +163,25 @@ function chartOption(
       showSymbol: false,
       connectNulls: false,
       data: seriesWithGaps(points, range),
-      color: "#3d9cf0",
+      lineStyle: { width: 2, color: primary },
+      itemStyle: { color: primary },
+      areaStyle: {
+        color: {
+          type: "linear",
+          x: 0,
+          y: 0,
+          x2: 0,
+          y2: 1,
+          colorStops: [
+            { offset: 0, color: withAlpha(primary, 0.35) },
+            { offset: 1, color: withAlpha(primary, 0) },
+          ],
+        },
+      },
+      tooltip: { valueFormatter: (value: number) => formatPercent(value, 1) },
     },
   ];
+
   const yAxis: Record<string, unknown>[] = [
     {
       type: "value",
@@ -111,12 +189,14 @@ function chartOption(
       max: 100,
       interval: 25,
       axisLabel: {
-        color: "#8b9bb4",
-        formatter: (v: number) => `${v}%`,
+        color: muted,
+        fontSize: 10,
+        formatter: (value: number) => `${value}%`,
       },
-      splitLine: { lineStyle: { color: "#243049" } },
+      splitLine: { lineStyle: { color: withAlpha(border, 0.8) } },
     },
   ];
+
   if (tempPoints.length > 0) {
     series.push({
       name: "Temp",
@@ -126,32 +206,51 @@ function chartOption(
       showSymbol: false,
       connectNulls: false,
       data: seriesWithGaps(tempPoints, range),
-      color: "#f59e0b",
+      lineStyle: { width: 1.5, color: warning, opacity: 0.9 },
+      itemStyle: { color: warning },
+      tooltip: { valueFormatter: (value: number) => `${Math.round(value)}°C` },
     });
     yAxis.push({
       type: "value",
       scale: true,
       axisLabel: {
-        color: "#8b9bb4",
-        formatter: (v: number) => `${v}°`,
+        color: muted,
+        fontSize: 10,
+        formatter: (value: number) => `${value}°`,
       },
       splitLine: { show: false },
     });
   }
+
   return {
     backgroundColor: "transparent",
-    textStyle: { color: "#8b9bb4" },
-    grid: { left: 48, right: tempPoints.length > 0 ? 44 : 12, top: 30, bottom: 28 },
-    legend: tempPoints.length > 0
-      ? { top: 0, right: 8, textStyle: { color: "#8b9bb4" } }
-      : undefined,
-    tooltip: { trigger: "axis" },
+    animationDuration: 300,
+    textStyle: { color: muted, fontSize: 11 },
+    grid: {
+      left: 42,
+      right: tempPoints.length > 0 ? 40 : 12,
+      top: 12,
+      bottom: 24,
+    },
+    tooltip: {
+      trigger: "axis",
+      axisPointer: {
+        type: "line",
+        lineStyle: { color: withAlpha(primary, 0.45), width: 1 },
+      },
+      backgroundColor: card,
+      borderColor: border,
+      borderWidth: 1,
+      textStyle: { color: foreground, fontSize: 11 },
+      padding: [6, 8],
+    },
     xAxis: {
       type: "time",
       min: bounds.min,
       max: bounds.max,
       axisLabel: {
-        color: "#8b9bb4",
+        color: muted,
+        fontSize: 10,
         hideOverlap: true,
         formatter: (value: number) => {
           const d = new Date(value);
@@ -164,7 +263,8 @@ function chartOption(
           return String(d.getDate());
         },
       },
-      axisLine: { lineStyle: { color: "#243049" } },
+      axisLine: { lineStyle: { color: border } },
+      axisTick: { show: false },
       splitLine: { show: false },
     },
     yAxis,
@@ -194,101 +294,131 @@ function loadTempHistory(range: HistoryRange) {
 
 function ProcessorMark({ brand, vendor }: { brand: string; vendor: string }) {
   return (
-    <HwVendorLogo vendor={matchHwVendor(brand, vendor)} className="h-10 w-14 shrink-0 object-contain" />
-  );
-}
-
-function Donut({ value }: { value: number }) {
-  const pct = clampPct(value);
-  const r = 42;
-  const c = 2 * Math.PI * r;
-  const dash = (pct / 100) * c;
-  return (
-    <div className="relative h-28 w-28 shrink-0">
-      <svg viewBox="0 0 120 120" className="h-full w-full">
-        <circle
-          cx="60"
-          cy="60"
-          r={r}
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="10"
-          className="text-[var(--color-muted)]"
-        />
-        <circle
-          cx="60"
-          cy="60"
-          r={r}
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="10"
-          strokeLinecap="round"
-          strokeDasharray={`${dash} ${c - dash}`}
-          transform="rotate(-90 60 60)"
-          className="text-blue-500"
-        />
-      </svg>
-      <div className="absolute inset-0 flex flex-col items-center justify-center">
-        <div className="text-lg font-semibold tabular-nums leading-none">
-          {formatPercent(pct, 1)}
-        </div>
-        <div className="mt-1 text-[10px] text-[var(--color-muted-foreground)]">Current</div>
-      </div>
-    </div>
+    <HwVendorLogo
+      vendor={matchHwVendor(brand, vendor)}
+      className="h-9 w-12 shrink-0 object-contain"
+    />
   );
 }
 
 function Sparkline({ points }: { points: number[] }) {
   if (points.length < 2) {
-    return <div className="h-12 min-w-[8rem] flex-1" />;
+    return (
+      <div className="flex h-16 w-full items-center justify-center rounded-md border border-[var(--color-border)]/60 bg-[var(--color-muted)]/15 text-[11px] text-[var(--color-muted-foreground)]">
+        Collecting utilization samples…
+      </div>
+    );
   }
-  const w = 160;
-  const h = 48;
+
+  const w = 600;
+  const h = 64;
   const min = Math.min(...points);
   const max = Math.max(...points);
-  const span = max - min || 1;
-  const d = points
-    .map((v, i) => {
-      const x = (i / (points.length - 1)) * w;
-      const y = h - ((v - min) / span) * (h - 6) - 3;
-      return `${i === 0 ? "M" : "L"}${x.toFixed(1)},${y.toFixed(1)}`;
+  const span = max - min;
+  const yFor = (value: number) => {
+    const norm = span === 0 ? 0.5 : (value - min) / span;
+    return h - norm * (h - 8) - 4;
+  };
+  const line = points
+    .map((value, index) => {
+      const x = (index / (points.length - 1)) * w;
+      return `${index === 0 ? "M" : "L"}${x.toFixed(1)},${yFor(value).toFixed(1)}`;
     })
     .join(" ");
+  const area = `${line} L${w},${h} L0,${h} Z`;
+
   return (
-    <svg viewBox={`0 0 ${w} ${h}`} className="h-12 min-w-[8rem] flex-1" aria-hidden>
-      <path d={d} fill="none" stroke="#7eb6ff" strokeWidth="1.6" />
+    <svg
+      viewBox={`0 0 ${w} ${h}`}
+      preserveAspectRatio="none"
+      className="h-16 w-full"
+      aria-hidden
+    >
+      <defs>
+        <linearGradient id="cpu-spark-fill" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="var(--color-primary)" stopOpacity="0.35" />
+          <stop offset="100%" stopColor="var(--color-primary)" stopOpacity="0" />
+        </linearGradient>
+      </defs>
+      <path d={area} fill="url(#cpu-spark-fill)" />
+      <path
+        d={line}
+        fill="none"
+        stroke="var(--color-primary)"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        vectorEffect="non-scaling-stroke"
+      />
     </svg>
   );
 }
 
-function MetricStat({
-  value,
+function Kpi({
   label,
+  value,
+  sub,
+  title,
 }: {
-  value: string;
   label: string;
+  value: string;
+  sub?: string;
+  title?: string;
 }) {
   return (
+    <div className="min-w-0 rounded-lg border border-[var(--color-border)] bg-[var(--color-muted)]/25 px-2.5 py-2">
+      <div className="truncate text-[10px] font-semibold uppercase tracking-wide text-[var(--color-muted-foreground)]">
+        {label}
+      </div>
+      <div
+        className="mt-0.5 truncate text-base font-semibold tabular-nums"
+        title={title ?? value}
+      >
+        {value}
+      </div>
+      {sub && (
+        <div className="truncate text-[10px] text-[var(--color-muted-foreground)]" title={sub}>
+          {sub}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Stat({ label, value }: { label: string; value: string }) {
+  return (
     <div className="min-w-0">
-      <div className="truncate text-lg font-semibold tabular-nums">{value}</div>
-      <div className="text-[11px] leading-tight text-[var(--color-muted-foreground)]">{label}</div>
+      <div className="text-[10px] font-semibold uppercase tracking-wide text-[var(--color-muted-foreground)]">
+        {label}
+      </div>
+      <div className="truncate text-sm font-semibold tabular-nums">{value}</div>
     </div>
   );
 }
 
 function CoreTile({ index, value }: { index: number; value: number }) {
   const pct = clampPct(value);
-  const band = coreBand(pct);
+  const tone =
+    pct > 60 ? "text-[var(--color-foreground)]" : "text-[var(--color-muted-foreground)]";
   return (
-    <div className="rounded-lg border border-[var(--color-border)] bg-[var(--color-muted)]/25 px-3 py-2.5">
-      <div className="text-[11px] text-[var(--color-muted-foreground)]">Core {index}</div>
-      <div className="mt-1 text-sm font-semibold tabular-nums">{formatPercent(pct, 0)}</div>
-      <div className="mt-2 h-1 overflow-hidden rounded-full bg-[var(--color-muted)]">
-        <div
-          className={cn("h-full rounded-full", CORE_BAR[band])}
-          style={{ width: `${pct}%` }}
-        />
-      </div>
+    <div
+      title={`Core ${index}: ${formatPercent(pct, 0)}`}
+      className="relative flex min-h-[42px] flex-col justify-between overflow-hidden rounded-md border border-[var(--color-border)]/70 px-1.5 py-1"
+    >
+      <span
+        aria-hidden
+        className="absolute inset-0 bg-[var(--color-primary)]"
+        style={{ opacity: 0.06 + (pct / 100) * 0.39 }}
+      />
+      <span className={cn("relative text-[9px] leading-none tabular-nums", tone)}>C{index}</span>
+      <span
+        className={cn(
+          "relative text-[11px] font-semibold leading-none tabular-nums",
+          pct > 60 ? "text-[var(--color-foreground)]" : "text-[var(--color-foreground)]/80",
+        )}
+      >
+        {Math.round(pct)}%
+      </span>
     </div>
   );
 }
@@ -305,6 +435,20 @@ export function CpuPage() {
   const [todaySummary, setTodaySummary] = useState<MetricSummary>(emptySummary);
   const [todaySeries, setTodaySeries] = useState<SystemMetricPoint[]>([]);
   const [yesterdayAvg, setYesterdayAvg] = useState<number | null>(null);
+  const [chartWidth, setChartWidth] = useState(0);
+  const chartWrapRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const element = chartWrapRef.current;
+    if (!element) return;
+    const observer = new ResizeObserver((entries) => {
+      const width = entries[0]?.contentRect.width ?? element.clientWidth;
+      const rounded = Math.floor(width);
+      setChartWidth((current) => (current === rounded ? current : rounded));
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
 
   useEffect(() => {
     let alive = true;
@@ -401,6 +545,10 @@ export function CpuPage() {
     () => chartOption(series, range, tempSeries),
     [series, range, tempSeries],
   );
+  const chartSummary = useMemo(
+    () => summarizeSeries(series.map((point) => ({ value: point.value }))),
+    [series],
+  );
   const tempGroups = useMemo(() => {
     const order: Record<string, number> = {
       cpu: 0,
@@ -428,269 +576,427 @@ export function CpuPage() {
       .sort((a, b) => (order[a.kind] ?? 9) - (order[b.kind] ?? 9));
   }, [sensors]);
 
+  const cpuSensor = useMemo(() => pickCpuSensor(sensors), [sensors]);
+
+  const thermalView = useMemo(() => {
+    const excludeId = cpuSensor?.id;
+    const groups = tempGroups
+      .map((group) => ({
+        ...group,
+        sensors: group.sensors.filter((sensor) => sensor.id !== excludeId),
+      }))
+      .filter((group) => group.sensors.length > 0);
+
+    const rows = groups
+      .flatMap((group) => group.sensors.map((sensor) => ({ sensor, group })))
+      .sort((a, b) => (b.sensor.celsius ?? -Infinity) - (a.sensor.celsius ?? -Infinity));
+
+    const shown = rows.slice(0, MAX_THERMAL_ROWS);
+    const shownIds = new Set(shown.map((row) => row.sensor.id));
+    const shownGroups = groups
+      .map((group) => ({
+        ...group,
+        sensors: group.sensors.filter((sensor) => shownIds.has(sensor.id)),
+      }))
+      .filter((group) => group.sensors.length > 0);
+
+    return { shownGroups, hidden: rows.length - shown.length };
+  }, [tempGroups, cpuSensor]);
+
   const brand = formatBrand(snap?.brand || "—");
   const vendor = snap?.vendor_id || "—";
   const mhz = baseMhz ?? snap?.frequency_mhz ?? null;
+  const frequencyLabel = formatFrequency(mhz);
+  const coreSpec = snap ? `${snap.physical_cores ?? "—"}C / ${snap.logical_cores}T` : "— / —";
+  const meta = mhz != null ? `${coreSpec} · ${frequencyLabel} base` : coreSpec;
+
   const liveAvg = todaySummary.avg;
-  const delta =
-    liveAvg != null && yesterdayAvg != null ? liveAvg - yesterdayAvg : null;
-  const spark = todaySeries.slice(-36).map((p) => p.value);
+  const delta = liveAvg != null && yesterdayAvg != null ? liveAvg - yesterdayAvg : null;
+  const deltaText =
+    delta == null ? "—" : `${delta > 0 ? "+" : ""}${delta.toFixed(1)}%`;
+  const deltaTone =
+    delta == null
+      ? "text-[var(--color-muted-foreground)]"
+      : delta <= 0
+        ? "text-[var(--color-success)]"
+        : "text-[var(--color-destructive)]";
+
+  const spark = useMemo(() => todaySeries.slice(-60).map((point) => point.value), [todaySeries]);
   const cores = snap?.per_core ?? [];
+  let busiestIndex = -1;
+  let busiestValue = -1;
+  for (let i = 0; i < cores.length; i++) {
+    const value = cores[i]!;
+    if (value > busiestValue) {
+      busiestValue = value;
+      busiestIndex = i;
+    }
+  }
+
+  const topProcesses = snap?.top_processes ?? [];
+  const topProcess = topProcesses[0];
+  const visibleProcesses = topProcesses.slice(0, MAX_PROCESS_ROWS);
+  const hiddenProcesses = topProcesses.length - visibleProcesses.length;
+  const maxProcess = visibleProcesses.reduce(
+    (max, process) => Math.max(max, clampPct(process.cpu_percent)),
+    0,
+  );
+  const status = utilState(snap?.utilization ?? 0);
+  const activeRangeLabel =
+    CHART_RANGES.find((entry) => entry.id === range)?.label ?? "Today";
 
   return (
-    <div className="space-y-4">
-      {error && <p className="text-sm text-red-400">{error}</p>}
+    <div className="grid grid-cols-12 gap-3">
+      {error && (
+        <p className="col-span-12 text-sm text-[var(--color-destructive)]">{error}</p>
+      )}
 
-      <div className="grid gap-4 xl:grid-cols-[1.35fr_1fr]">
-        <Card>
-          <CardContent className="pt-4">
-            <div className="flex flex-wrap items-start justify-between gap-4">
-              <div className="flex min-w-0 items-center gap-3">
+      <Card className="col-span-12 h-full">
+        <CardContent className="px-4 py-3">
+          <div className="flex flex-col gap-4 xl:flex-row xl:items-stretch">
+            <div className="flex min-w-0 flex-col justify-between gap-3 xl:w-[31%]">
+              <div className="flex items-center gap-3">
                 <ProcessorMark brand={snap?.brand ?? ""} vendor={vendor} />
                 <div className="min-w-0">
-                  <div className="truncate text-base font-semibold">{brand}</div>
-                  <div className="text-xs text-[var(--color-muted-foreground)]">Processor</div>
-                </div>
-              </div>
-              <div className="grid grid-cols-2 gap-x-8 gap-y-2 text-sm">
-                <div>
-                  <div className="text-[11px] text-[var(--color-muted-foreground)]">Vendor</div>
-                  <div className="font-medium">{vendor}</div>
-                </div>
-                <div>
-                  <div className="text-[11px] text-[var(--color-muted-foreground)]">Utilization</div>
-                  <div className="font-semibold tabular-nums">
-                    {formatPercent(snap?.utilization, 1)}
+                  <div className="truncate text-sm font-semibold" title={brand}>
+                    {brand}
                   </div>
-                  <div className="text-[10px] text-[var(--color-muted-foreground)]">Overall</div>
-                </div>
-              </div>
-            </div>
-            <div className="mt-4 grid grid-cols-2 gap-3 border-t border-[var(--color-border)] pt-4 sm:grid-cols-4">
-              <MetricStat
-                value={snap?.physical_cores != null ? String(snap.physical_cores) : "—"}
-                label="Physical Cores"
-              />
-              <MetricStat
-                value={snap ? String(snap.logical_cores) : "—"}
-                label="Logical Cores"
-              />
-              <MetricStat
-                value={mhz != null ? `${mhz} MHz` : "—"}
-                label="Base Frequency"
-              />
-              <MetricStat value={cpuTemp} label="Temperature" />
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="pb-0">
-            <CardTitle className="text-sm font-medium">Live Utilization</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="flex items-center gap-4">
-              <Donut value={snap?.utilization ?? 0} />
-              <div className="min-w-0 flex-1">
-                {delta != null && (
                   <div
-                    className={cn(
-                      "mb-2 flex items-center gap-1 text-xs font-medium",
-                      delta <= 0 ? "text-emerald-400" : "text-amber-400",
-                    )}
+                    className="mt-0.5 truncate text-[11px] text-[var(--color-muted-foreground)]"
+                    title={meta}
                   >
-                    {delta <= 0 ? (
-                      <ArrowDown className="h-3.5 w-3.5" />
-                    ) : (
-                      <ArrowUp className="h-3.5 w-3.5" />
-                    )}
-                    <span>{formatPercent(Math.abs(delta), 1)}</span>
-                    <span className="font-normal text-[var(--color-muted-foreground)]">
-                      vs yesterday
-                    </span>
+                    {meta}
                   </div>
-                )}
-                <Sparkline points={spark} />
-              </div>
-            </div>
-            <div className="mt-3 grid grid-cols-2 gap-3 border-t border-[var(--color-border)] pt-3">
-              <MetricStat value={formatPercent(todaySummary.max, 0)} label="Peak" />
-              <MetricStat value={formatPercent(todaySummary.avg, 1)} label="Average" />
-            </div>
-          </CardContent>
-        </Card>
-      </div>
-
-      <Card>
-        <CardHeader className="flex-row items-center justify-between gap-3 py-3">
-          <CardTitle className="text-sm font-medium">Per-core Utilization</CardTitle>
-          <div className="flex flex-wrap items-center gap-3 text-[11px] text-[var(--color-muted-foreground)]">
-            <span className="inline-flex items-center gap-1.5">
-              <span className="h-2 w-2 rounded-full bg-blue-500" /> High
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="h-2 w-2 rounded-full bg-sky-400" /> Medium
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="h-2 w-2 rounded-full bg-emerald-400" /> Low
-            </span>
-          </div>
-        </CardHeader>
-        <CardContent>
-          {cores.length === 0 ? (
-            <p className="py-6 text-center text-sm text-[var(--color-muted-foreground)]">
-              No per-core samples yet.
-            </p>
-          ) : (
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-8">
-              {cores.map((u, i) => (
-                <CoreTile key={i} index={i} value={u} />
-              ))}
-            </div>
-          )}
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader className="py-3">
-          <CardTitle className="text-sm font-medium">Temperatures</CardTitle>
-        </CardHeader>
-        <CardContent>
-          {tempGroups.length === 0 ? (
-            <p className="py-4 text-center text-sm text-[var(--color-muted-foreground)]">
-              No temperature sensors reported. Alamut tried LibreHardwareMonitor and the native
-              Windows ACPI thermal interface, but this machine did not expose a readable sensor.
-            </p>
-          ) : (
-            <div className="grid gap-x-8 gap-y-5 sm:grid-cols-2 xl:grid-cols-3">
-              {tempGroups.map((g) => (
-                <div key={g.key} className="min-w-0">
-                  <div className="mb-1.5 flex items-baseline justify-between gap-2 border-b border-[var(--color-border)] pb-1">
-                    <span className="truncate text-xs font-medium">{g.hardwareName}</span>
-                    <span className="shrink-0 text-[10px] uppercase tracking-wide text-[var(--color-muted-foreground)]">
-                      {kindLabel(g.kind)}
-                    </span>
-                  </div>
-                  <ul className="space-y-1">
-                    {g.sensors.map((s) => (
-                      <li key={s.id} className="flex justify-between gap-3 text-sm">
-                        <span className="truncate text-[var(--color-muted-foreground)]">
-                          {s.sensor_name}
-                        </span>
-                        <span className="shrink-0 font-medium tabular-nums">
-                          {formatCelsius(s.celsius)}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
                 </div>
-              ))}
-            </div>
-          )}
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader className="py-3">
-          <CardTitle className="text-sm font-medium">CPU Usage by App</CardTitle>
-        </CardHeader>
-        <CardContent>
-          {(snap?.top_processes ?? []).length === 0 ? (
-            <p className="py-6 text-center text-sm text-[var(--color-muted-foreground)]">
-              No process samples yet.
-            </p>
-          ) : (
-            <ul className="space-y-1.5">
-              {snap!.top_processes.map((p, i) => {
-                const pct = clampPct(p.cpu_percent);
-                const band = coreBand(pct);
-                return (
-                  <li key={`${p.process_name}-${i}`} className="flex items-center gap-3 text-sm">
-                    <span className="w-5 shrink-0 text-right text-[11px] tabular-nums text-[var(--color-muted-foreground)]">
-                      {i + 1}
-                    </span>
-                    <span className="min-w-0 flex-1 truncate" title={p.process_name}>
-                      {p.process_name}
-                    </span>
-                    <div className="h-1.5 w-28 shrink-0 overflow-hidden rounded-full bg-[var(--color-muted)]">
-                      <div
-                        className={cn("h-full rounded-full", CORE_BAR[band])}
-                        style={{ width: `${Math.min(100, (pct / 25) * 100)}%` }}
-                      />
-                    </div>
-                    <span className="w-14 shrink-0 text-right font-medium tabular-nums">
-                      {formatPercent(pct, 1)}
-                    </span>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </CardContent>
-      </Card>
-
-      <div className="grid gap-4 xl:grid-cols-[1.35fr_1fr]">
-        <Card>
-          <CardHeader className="flex-row items-center justify-between gap-3 py-3">
-            <CardTitle className="text-sm font-medium">Utilization Over Time</CardTitle>
-            <div className="flex items-center gap-1 rounded-full bg-[var(--color-muted)]/40 p-1">
-              {CHART_RANGES.map((r) => (
-                <button
-                  key={r.id}
-                  type="button"
-                  onClick={() => setRange(r.id)}
+              </div>
+              <div className="flex items-end gap-3">
+                <div className="text-4xl font-semibold leading-none tabular-nums xl:text-5xl">
+                  {formatPercent(snap?.utilization, 1)}
+                </div>
+                <span
                   className={cn(
-                    "rounded-full px-3 py-1 text-xs font-medium",
-                    range === r.id
-                      ? "bg-blue-500 text-white"
-                      : "text-[var(--color-muted-foreground)] hover:text-[var(--color-foreground)]",
+                    "inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide",
+                    status.tone,
                   )}
                 >
-                  {r.label}
-                </button>
+                  {status.label}
+                </span>
+              </div>
+            </div>
+
+            <div className="flex min-w-0 flex-1 flex-col justify-between gap-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[10px] font-semibold uppercase tracking-wide text-[var(--color-muted-foreground)]">
+                  Today · utilization
+                </span>
+                <span className="flex items-center gap-1.5 text-[10px] uppercase tracking-wide text-[var(--color-muted-foreground)]">
+                  <span className="relative flex h-1.5 w-1.5" aria-hidden>
+                    <span className="absolute inline-flex h-full w-full animate-pulse rounded-full bg-[var(--color-success)] opacity-70" />
+                    <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-[var(--color-success)]" />
+                  </span>
+                  Live · 2s
+                </span>
+              </div>
+              <Sparkline points={spark} />
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-[var(--color-muted-foreground)]">
+                <span>
+                  Peak{" "}
+                  <span className="font-semibold tabular-nums text-[var(--color-foreground)]">
+                    {formatPercent(todaySummary.max, 0)}
+                  </span>
+                </span>
+                <span>
+                  Avg{" "}
+                  <span className="font-semibold tabular-nums text-[var(--color-foreground)]">
+                    {formatPercent(todaySummary.avg, 1)}
+                  </span>
+                </span>
+                <span>
+                  Δ{" "}
+                  <span className={cn("font-semibold tabular-nums", deltaTone)}>
+                    {deltaText}
+                  </span>{" "}
+                  vs yesterday
+                </span>
+              </div>
+            </div>
+
+            <div className="grid min-w-0 grid-cols-3 gap-2 xl:w-[34%]">
+              <Kpi
+                label="Temperature"
+                value={cpuTemp}
+                sub={cpuSensor?.sensor_name}
+                title={cpuSensor?.sensor_name ?? cpuTemp}
+              />
+              <Kpi label="Frequency" value={frequencyLabel} sub="base clock" />
+              <Kpi
+                label="Top process"
+                value={topProcess ? formatPercent(topProcess.cpu_percent, 1) : "—"}
+                sub={topProcess?.process_name ?? "No samples"}
+                title={topProcess?.process_name}
+              />
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card className="col-span-12 flex h-full min-w-0 flex-col overflow-hidden xl:col-span-8">
+        <CardHeader className="flex flex-col gap-2 px-4 py-3 pb-1 sm:flex-row sm:items-center sm:justify-between">
+          <div className="min-w-0">
+            <CardTitle className="text-sm font-medium">Load history</CardTitle>
+            <div className="mt-1 flex flex-wrap items-center gap-3 text-[10px] text-[var(--color-muted-foreground)]">
+              <span className="inline-flex items-center gap-1.5">
+                <span
+                  className="h-1.5 w-1.5 rounded-full bg-[var(--color-primary)]"
+                  aria-hidden
+                />
+                Utilization
+              </span>
+              {tempSeries.length > 0 && (
+                <span className="inline-flex items-center gap-1.5">
+                  <span
+                    className="h-1.5 w-1.5 rounded-full bg-[var(--color-warning)]"
+                    aria-hidden
+                  />
+                  Temperature
+                </span>
+              )}
+            </div>
+          </div>
+          <div className="flex shrink-0 items-center gap-0.5 self-start rounded-md border border-[var(--color-border)] bg-[var(--color-muted)]/40 p-0.5 sm:self-auto">
+            {CHART_RANGES.map((entry) => (
+              <button
+                key={entry.id}
+                type="button"
+                onClick={() => setRange(entry.id)}
+                aria-pressed={range === entry.id}
+                className={cn(
+                  "rounded px-2.5 py-1 text-[11px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]",
+                  range === entry.id
+                    ? "bg-[var(--color-primary)] text-[var(--color-primary-foreground)]"
+                    : "text-[var(--color-muted-foreground)] hover:text-[var(--color-foreground)]",
+                )}
+              >
+                {entry.label}
+              </button>
+            ))}
+          </div>
+        </CardHeader>
+        <CardContent className="flex min-w-0 flex-1 flex-col px-4 py-3 pt-1">
+          <div
+            ref={chartWrapRef}
+            className="min-h-[240px] w-full min-w-0"
+            role="img"
+            aria-label="CPU utilization and temperature over time"
+          >
+            {series.length === 0 ? (
+              <div className="flex h-[240px] items-center justify-center text-sm text-[var(--color-muted-foreground)]">
+                No samples for this range yet.
+              </div>
+            ) : chartWidth > 0 ? (
+              <ReactECharts
+                key={chartWidth}
+                option={option}
+                notMerge
+                lazyUpdate
+                style={{ width: chartWidth, height: 240 }}
+              />
+            ) : null}
+          </div>
+          <div className="mt-2 grid grid-cols-4 gap-2 border-t border-[var(--color-border)] pt-2">
+            <Stat label="Avg" value={formatPercent(chartSummary.avg, 1)} />
+            <Stat label="Peak" value={formatPercent(chartSummary.max, 0)} />
+            <Stat label="Min" value={formatPercent(chartSummary.min, 0)} />
+            <Stat label="Samples" value={String(chartSummary.sample_count)} />
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card className="col-span-12 flex h-full flex-col xl:col-span-4">
+        <CardHeader className="flex-row items-center justify-between gap-2 px-4 py-3 pb-1">
+          <CardTitle className="text-sm font-medium">Cores</CardTitle>
+          <div className="text-right text-[10px] leading-tight text-[var(--color-muted-foreground)]">
+            <div>
+              {cores.length} {cores.length === 1 ? "thread" : "threads"}
+            </div>
+            {busiestIndex >= 0 && (
+              <div>
+                Busiest C{busiestIndex} · {formatPercent(busiestValue, 0)}
+              </div>
+            )}
+          </div>
+        </CardHeader>
+        <CardContent className="flex flex-1 flex-col px-4 py-3 pt-1">
+          {cores.length === 0 ? (
+            <div className="flex flex-1 items-center justify-center py-6 text-sm text-[var(--color-muted-foreground)]">
+              No per-core samples yet.
+            </div>
+          ) : (
+            <div
+              className={cn("grid flex-1 auto-rows-fr gap-1.5", coreGridClass(cores.length))}
+            >
+              {cores.map((value, index) => (
+                <CoreTile key={index} index={index} value={value} />
               ))}
             </div>
-          </CardHeader>
-          <CardContent>
-            {series.length === 0 ? (
-              <p className="py-10 text-center text-sm text-[var(--color-muted-foreground)]">
-                No samples for this range yet.
-              </p>
-            ) : (
-              <ReactECharts option={option} style={{ height: 240 }} />
-            )}
-            <p className="mt-1 flex items-center gap-1.5 text-[11px] text-[var(--color-muted-foreground)]">
-              <Clock className="h-3 w-3" />
-              All times are shown in your local timezone
-            </p>
-          </CardContent>
-        </Card>
+          )}
+        </CardContent>
+      </Card>
 
-        <Card>
-          <CardHeader className="py-3">
-            <CardTitle className="text-sm font-medium">Period Averages (CPU %)</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <LatencyPeriodGrid
-              rows={["CPU"]}
-              columns={columns}
-              cells={cells}
-              unit="%"
-              rowHeader="Metric"
-            />
-            <div className="mt-3 flex items-center gap-2 text-[10px] text-[var(--color-muted-foreground)]">
-              <span>Lower</span>
-              <div className="h-1.5 flex-1 rounded-full bg-gradient-to-r from-blue-500/15 to-blue-500" />
-              <span>Higher</span>
+      <Card className="col-span-12 flex h-full flex-col xl:col-span-7">
+        <CardHeader className="flex-row items-center justify-between gap-2 px-4 py-3 pb-1">
+          <CardTitle className="text-sm font-medium">Top processes</CardTitle>
+          <span className="text-[10px] text-[var(--color-muted-foreground)]">
+            {topProcesses.length} {topProcesses.length === 1 ? "process" : "processes"}
+          </span>
+        </CardHeader>
+        <CardContent className="flex flex-1 flex-col px-4 py-3 pt-1">
+          {topProcesses.length === 0 ? (
+            <div className="flex flex-1 items-center justify-center py-6 text-sm text-[var(--color-muted-foreground)]">
+              No process samples yet.
             </div>
-          </CardContent>
-        </Card>
-      </div>
+          ) : (
+            <>
+              <ul className="space-y-0.5">
+                {visibleProcesses.map((process, index) => {
+                  const pct = clampPct(process.cpu_percent);
+                  const width = maxProcess > 0 ? (pct / maxProcess) * 100 : 0;
+                  return (
+                    <li
+                      key={`${process.process_name}-${index}`}
+                      className="flex items-center gap-2 py-1.5 text-sm"
+                    >
+                      <span className="w-4 shrink-0 text-right text-[10px] tabular-nums text-[var(--color-muted-foreground)]">
+                        {index + 1}
+                      </span>
+                      <span
+                        className="min-w-0 flex-1 truncate"
+                        title={process.process_name}
+                      >
+                        {process.process_name}
+                      </span>
+                      <div className="relative h-[3px] flex-1 overflow-hidden rounded-full bg-[var(--color-muted)]">
+                        <div
+                          className="h-full rounded-full bg-[var(--color-primary)]"
+                          style={{ width: `${width}%` }}
+                        />
+                      </div>
+                      <span className="w-12 shrink-0 text-right font-medium tabular-nums">
+                        {formatPercent(pct, 1)}
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+              {hiddenProcesses > 0 && (
+                <p className="mt-1 text-[10px] text-[var(--color-muted-foreground)]">
+                  +{hiddenProcesses} more processes
+                </p>
+              )}
+            </>
+          )}
+        </CardContent>
+      </Card>
 
-      <p className="flex items-center justify-end gap-2 text-[11px] text-[var(--color-muted-foreground)]">
-        <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-        Auto-refresh: On
-      </p>
+      <Card className="col-span-12 flex h-full flex-col xl:col-span-5">
+        <CardHeader className="flex-row items-center justify-between gap-2 px-4 py-3 pb-1">
+          <CardTitle className="text-sm font-medium">Thermals</CardTitle>
+          <span className="text-[10px] text-[var(--color-muted-foreground)]">
+            {sensors.length} {sensors.length === 1 ? "sensor" : "sensors"}
+          </span>
+        </CardHeader>
+        <CardContent className="flex flex-1 flex-col px-4 py-3 pt-1">
+          {sensors.length === 0 ? (
+            <div className="flex flex-1 items-center justify-center py-4 text-center text-sm text-[var(--color-muted-foreground)]">
+              No temperature sensors reported. Alamut tried LibreHardwareMonitor and the native
+              Windows ACPI thermal interface, but this machine did not expose a readable sensor.
+            </div>
+          ) : (
+            <div className="flex flex-col gap-3">
+              <div className="flex items-end justify-between gap-3 rounded-lg border border-[var(--color-border)] bg-[var(--color-muted)]/25 px-3 py-2">
+                <div className="min-w-0">
+                  <div className="truncate text-[10px] font-semibold uppercase tracking-wide text-[var(--color-muted-foreground)]">
+                    {cpuSensor?.hardware_name || "CPU"}
+                  </div>
+                  <div
+                    className="truncate text-xs text-[var(--color-foreground)]/80"
+                    title={cpuSensor?.sensor_name}
+                  >
+                    {cpuSensor?.sensor_name || "No CPU sensor"}
+                  </div>
+                </div>
+                <div className="shrink-0 text-3xl font-semibold leading-none tabular-nums text-[var(--color-warning)]">
+                  {formatCelsius(cpuSensor?.celsius)}
+                </div>
+              </div>
+
+              {thermalView.shownGroups.length > 0 && (
+                <div className="columns-2 gap-x-6">
+                  {thermalView.shownGroups.map((group) => (
+                    <Fragment key={group.key}>
+                      <div className="mt-1 mb-0.5 flex items-baseline justify-between gap-2 border-b border-[var(--color-border)] pb-0.5 break-inside-avoid first:mt-0">
+                        <span
+                          className="truncate text-[10px] font-semibold uppercase tracking-wide text-[var(--color-muted-foreground)]"
+                          title={group.hardwareName}
+                        >
+                          {group.hardwareName}
+                        </span>
+                        <span className="shrink-0 text-[9px] uppercase tracking-wide text-[var(--color-muted-foreground)]">
+                          {kindLabel(group.kind)}
+                        </span>
+                      </div>
+                      {group.sensors.map((sensor) => (
+                        <div
+                          key={sensor.id}
+                          className="flex justify-between gap-2 py-0.5 text-xs break-inside-avoid"
+                        >
+                          <span
+                            className="truncate text-[var(--color-muted-foreground)]"
+                            title={sensor.sensor_name}
+                          >
+                            {sensor.sensor_name}
+                          </span>
+                          <span className="shrink-0 tabular-nums">
+                            {formatCelsius(sensor.celsius)}
+                          </span>
+                        </div>
+                      ))}
+                    </Fragment>
+                  ))}
+                </div>
+              )}
+
+              {thermalView.hidden > 0 && (
+                <p className="text-[10px] text-[var(--color-muted-foreground)]">
+                  +{thermalView.hidden} more sensors
+                </p>
+              )}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card className="col-span-12 flex h-full flex-col">
+        <CardHeader className="flex flex-col gap-2 px-4 py-3 pb-1 sm:flex-row sm:items-center sm:justify-between">
+          <CardTitle className="text-sm font-medium">
+            Period averages · {activeRangeLabel}
+          </CardTitle>
+          <div className="flex items-center gap-2 text-[10px] text-[var(--color-muted-foreground)]">
+            <span>Lower</span>
+            <div className="h-1.5 w-24 rounded-full bg-gradient-to-r from-[var(--color-primary)]/15 to-[var(--color-primary)]" />
+            <span>Higher</span>
+          </div>
+        </CardHeader>
+        <CardContent className="px-4 py-3 pt-1">
+          <LatencyPeriodGrid
+            rows={["CPU"]}
+            columns={columns}
+            cells={cells}
+            unit="%"
+            rowHeader="Metric"
+          />
+        </CardContent>
+      </Card>
     </div>
   );
 }
