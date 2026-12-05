@@ -8,6 +8,8 @@ use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
 const API_BASE: &str = "https://asip-api.xaigrok.ir/api/v1/ip/info";
+const ENV_IPINFO_KEY: &str = "ALAMUT_IPINFO_KEY";
+const ENV_IPINFO_BASE: &str = "ALAMUT_IPINFO_BASE";
 const CACHE_TTL: Duration = Duration::from_secs(3600);
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -83,14 +85,33 @@ pub async fn lookup_ip_info(ip: &str) -> Result<Option<IpInfo>> {
         }
     }
 
-    let url = format!("{API_BASE}/{}", urlencoding_encode(&key));
+    let base = std::env::var(ENV_IPINFO_BASE)
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| API_BASE.to_string());
+    let url = format!(
+        "{}/{}",
+        base.trim_end_matches('/'),
+        urlencoding_encode(&key)
+    );
     let client = reqwest::Client::builder()
         .timeout(Duration::from_secs(8))
         .user_agent("Alamut/0.1")
         .build()
         .context("build http client")?;
 
-    let res = client.get(&url).send().await.context("asip-api request")?;
+    let mut request = client.get(&url);
+    if let Ok(api_key) = std::env::var(ENV_IPINFO_KEY) {
+        let api_key = api_key.trim();
+        if !api_key.is_empty() {
+            request = request
+                .header("X-API-Key", api_key)
+                .header("Authorization", format!("Bearer {api_key}"));
+        }
+    }
+
+    let res = request.send().await.context("asip-api request")?;
     if !res.status().is_success() {
         bail!("asip-api HTTP {}", res.status());
     }
