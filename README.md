@@ -145,6 +145,8 @@ Headless commands accept `--json` for scripting. See [CLI.md](CLI.md) for the fu
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `ALAMUT_API_BIND` | `127.0.0.1:28437` | API listen address |
+| `ALAMUT_IPINFO_KEY` | unset | API key sent as `X-API-Key` and `Authorization: Bearer` for IP lookups |
+| `ALAMUT_IPINFO_BASE` | built-in asip-api endpoint | Override the IP lookup base URL |
 | `ALAMUT_API_DATA_DIR` | `%LOCALAPPDATA%\Alamut\data\` | Data directory and SQLite database |
 | `ALAMUT_API_URL` / `ALAMUT_API_BASE` | `http://127.0.0.1:28437` | Endpoint used by the CLI |
 | `ALAMUT_HWMON_PATH` | next to `alamut-api.exe` | Override the thermal helper path |
