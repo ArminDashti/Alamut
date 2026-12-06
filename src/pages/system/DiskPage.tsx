@@ -145,7 +145,7 @@ export function DiskPage({ kind }: { kind: DiskKind }) {
               <CardTitle className="text-base">Volumes</CardTitle>
             </CardHeader>
             <CardContent className="flex min-h-0 flex-1 flex-col gap-2 p-2 pt-0">
-              <div className="min-h-0 flex-1 space-y-1 overflow-hidden">
+              <div className="min-h-0 flex-1 space-y-1 overflow-y-auto">
               {pagedDisks.map((d) => (
                 <button
                   key={d.id}

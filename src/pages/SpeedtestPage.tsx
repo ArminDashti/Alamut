@@ -452,7 +452,7 @@ export function SpeedtestPage() {
               />
             </CardHeader>
             <CardContent className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden">
-              <div className="min-h-0 flex-1 overflow-hidden">
+              <div className="min-h-0 flex-1 overflow-y-auto">
                 <table className="w-full text-sm">
                   <thead>
                     <tr className="text-left text-xs text-[var(--color-muted-foreground)]">
