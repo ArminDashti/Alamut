@@ -679,7 +679,7 @@ export function DashboardPage() {
                 />
               </CardHeader>
               <CardContent className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden">
-                <div className="min-h-0 flex-1 space-y-4 overflow-hidden">
+                <div className="min-h-0 flex-1 space-y-4 overflow-y-auto">
                   {disks.length === 0 && (
                     <p className="text-sm text-[var(--color-muted-foreground)]">
                       No disks detected.
@@ -888,7 +888,7 @@ export function DashboardPage() {
                 title="System Info"
               />
             </CardHeader>
-            <CardContent className="min-h-0 flex-1 space-y-2.5 overflow-hidden text-sm">
+            <CardContent className="min-h-0 flex-1 space-y-2.5 overflow-y-auto text-sm">
               <div className="flex justify-between gap-4">
                 <span className="text-[var(--color-muted-foreground)]">Hostname</span>
                 <span className="truncate">{navigator.platform || "—"}</span>
