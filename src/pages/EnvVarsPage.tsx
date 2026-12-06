@@ -110,7 +110,7 @@ export function EnvVarsPage() {
               Add
             </Button>
           </div>
-          <div className="min-h-0 flex-1 space-y-2 overflow-hidden">
+          <div className="min-h-0 flex-1 space-y-2 overflow-y-auto">
             {vars.length === 0 && (
               <span className="text-xs text-[var(--color-muted-foreground)]">None</span>
             )}
