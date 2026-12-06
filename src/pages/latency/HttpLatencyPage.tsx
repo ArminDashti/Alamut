@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { HistoryFilter, customToTs } from "@/components/HistoryFilter";
 import { LatencyPeriodGrid } from "@/components/LatencyPeriodGrid";
+import { Pager } from "@/components/Pager";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -13,6 +14,8 @@ import {
 import { Input } from "@/components/ui/input";
 import { rpc, type AppSettings, type HistoryRange, type NicInfo } from "@/lib/api";
 import { aggregateGrid, buildPeriodColumns } from "@/lib/latencyPeriod";
+
+const TARGET_PAGE_SIZE = 8;
 
 export function HttpLatencyPage() {
   const [range, setRange] = useState<HistoryRange>("today");
@@ -28,6 +31,7 @@ export function HttpLatencyPage() {
   const [modalOpen, setModalOpen] = useState(false);
   const [newUrl, setNewUrl] = useState("");
   const [msg, setMsg] = useState<string | null>(null);
+  const [targetPage, setTargetPage] = useState(0);
 
   const loadSettings = async () => {
     const r = await rpc<{ type: "Settings"; data: AppSettings }>({ method: "GetSettings" });
@@ -68,6 +72,17 @@ export function HttpLatencyPage() {
     const fromHist = [...new Set(httpHist.map((p) => p.url))];
     return fromSettings.length ? fromSettings : fromHist;
   }, [targets, httpHist]);
+
+  useEffect(() => {
+    setTargetPage(0);
+  }, [targets.length]);
+
+  const targetTotalPages = Math.max(1, Math.ceil(targets.length / TARGET_PAGE_SIZE));
+  const targetCurrentPage = Math.min(targetPage, targetTotalPages - 1);
+  const pagedTargets = targets.slice(
+    targetCurrentPage * TARGET_PAGE_SIZE,
+    targetCurrentPage * TARGET_PAGE_SIZE + TARGET_PAGE_SIZE,
+  );
 
   const cells = useMemo(
     () =>
@@ -119,46 +134,59 @@ export function HttpLatencyPage() {
   };
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-
+    <div className="flex h-[calc(100dvh-2.5rem)] min-h-0 flex-col gap-4 overflow-hidden">
+      <div className="flex shrink-0 flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-lg font-semibold tracking-tight">HTTP latency</h1>
+          <p className="mt-1 text-sm text-[var(--color-muted-foreground)]">
+            Scheduled HTTP checks with hourly connect-time averages.
+          </p>
+        </div>
         <Button onClick={() => setModalOpen(true)}>Add URL</Button>
       </div>
 
       {msg && (
-        <div className="rounded-md border border-[var(--color-border)] bg-[var(--color-muted)] px-3 py-2 text-sm">
+        <div className="shrink-0 rounded-md border border-[var(--color-border)] bg-[var(--color-muted)] px-3 py-2 text-sm">
           {msg}
         </div>
       )}
 
-      <Card>
-        <CardHeader className="py-3">
+      <Card className="shrink-0">
+        <CardHeader className="shrink-0 py-3">
           <CardTitle className="text-base">HTTP targets</CardTitle>
         </CardHeader>
-        <CardContent className="flex flex-wrap gap-2">
-          {targets.map((t) => (
-            <span
-              key={t}
-              className="inline-flex max-w-full items-center gap-1.5 rounded-md border border-[var(--color-border)] bg-[var(--color-muted)] px-2.5 py-1 text-xs"
-            >
-              <span className="truncate">{t}</span>
-              <button
-                type="button"
-                className="shrink-0 text-[var(--color-muted-foreground)] hover:text-[var(--color-destructive)]"
-                onClick={() => removeUrl(t).catch(console.error)}
-                aria-label={`Remove ${t}`}
+        <CardContent className="flex flex-col gap-3">
+          <div className="flex flex-wrap gap-2">
+            {pagedTargets.map((t) => (
+              <span
+                key={t}
+                className="inline-flex max-w-full items-center gap-1.5 rounded-md border border-[var(--color-border)] bg-[var(--color-muted)] px-2.5 py-1 text-xs"
               >
-                ×
-              </button>
-            </span>
-          ))}
-          {targets.length === 0 && (
-            <span className="text-sm text-[var(--color-muted-foreground)]">No targets yet</span>
-          )}
+                <span className="truncate">{t}</span>
+                <button
+                  type="button"
+                  className="shrink-0 text-[var(--color-muted-foreground)] hover:text-[var(--color-destructive)]"
+                  onClick={() => removeUrl(t).catch(console.error)}
+                  aria-label={`Remove ${t}`}
+                >
+                  ×
+                </button>
+              </span>
+            ))}
+            {targets.length === 0 && (
+              <span className="text-sm text-[var(--color-muted-foreground)]">No targets yet</span>
+            )}
+          </div>
+          <Pager
+            page={targetCurrentPage}
+            pageSize={TARGET_PAGE_SIZE}
+            total={targets.length}
+            onPageChange={setTargetPage}
+          />
         </CardContent>
       </Card>
 
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex shrink-0 flex-wrap items-center gap-2">
         <select
           className="h-9 rounded-md border border-[var(--color-border)] bg-[var(--color-muted)] px-2 text-sm"
           value={nicId}
@@ -181,7 +209,15 @@ export function HttpLatencyPage() {
         />
       </div>
 
-      <LatencyPeriodGrid rows={rows} columns={columns} cells={cells} unit="ms" />
+      <div className="min-h-0 flex-1">
+        <LatencyPeriodGrid
+          rows={rows}
+          columns={columns}
+          cells={cells}
+          unit="ms"
+          scroll={false}
+        />
+      </div>
 
       <Dialog open={modalOpen} onOpenChange={setModalOpen}>
         <DialogHeader>

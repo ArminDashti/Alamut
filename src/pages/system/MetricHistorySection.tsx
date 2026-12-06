@@ -107,8 +107,8 @@ export function MetricHistorySection({
   );
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="flex min-h-0 flex-1 flex-col gap-4">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3">
         <h2 className="text-lg font-medium">History</h2>
         <HistoryFilter
           value={range}
@@ -121,30 +121,32 @@ export function MetricHistorySection({
       </div>
 
       {showSummaryStats && (
-        <div className="grid gap-3 sm:grid-cols-3">
+        <div className="grid shrink-0 gap-3 sm:grid-cols-3">
           <StatCard label="Average" value={formatPercent(summary.avg)} />
           <StatCard label="Min" value={formatPercent(summary.min)} />
           <StatCard label="Max" value={formatPercent(summary.max)} />
         </div>
       )}
 
-      <Card>
-        <CardHeader className="py-3">
+      <Card className="flex min-h-0 flex-1 flex-col">
+        <CardHeader className="shrink-0 py-3">
           <CardTitle className="text-base">Utilization</CardTitle>
         </CardHeader>
-        <CardContent>
+        <CardContent className="flex min-h-0 flex-1 flex-col">
           {series.length === 0 ? (
             <p className="py-10 text-center text-sm text-[var(--color-muted-foreground)]">
               No samples for this range yet.
             </p>
           ) : (
-            <ReactECharts option={option} style={{ height: 240 }} />
+            <div className="min-h-0 flex-1">
+              <ReactECharts option={option} style={{ height: "100%", width: "100%" }} />
+            </div>
           )}
         </CardContent>
       </Card>
 
-      <Card>
-        <CardHeader className="py-3">
+      <Card className="shrink-0">
+        <CardHeader className="shrink-0 py-3">
           <CardTitle className="text-base">Period averages</CardTitle>
         </CardHeader>
         <CardContent>

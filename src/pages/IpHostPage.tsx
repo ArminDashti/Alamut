@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Activity, ArrowUpDown, Clock, Globe } from "lucide-react";
 import { HistoryFilter, customToTs } from "@/components/HistoryFilter";
+import { Pager } from "@/components/Pager";
 import { SummaryCard } from "@/components/SummaryCard";
 import { UsageHeatmap } from "@/components/UsageHeatmap";
 import { Button } from "@/components/ui/button";
@@ -13,8 +14,7 @@ import {
   peakHourFromSeries,
   sumSeriesBytes,
 } from "@/lib/usageStats";
-import { cn, formatUsageGb } from "@/lib/utils";
-
+import { formatUsageGb } from "@/lib/utils";
 type SeriesPoint = {
   hour_ts: number;
   process_name: string;
@@ -57,6 +57,8 @@ export function IpHostPage() {
   const [ctxMenu, setCtxMenu] = useState<CtxMenu | null>(null);
   const [geo, setGeo] = useState<Map<string, IpInfo | null>>(new Map());
   const [msg, setMsg] = useState<string | null>(null);
+  const [page, setPage] = useState(0);
+  const [pageSize, setPageSize] = useState(10);
   const ctxRef = useRef<HTMLDivElement>(null);
 
   const load = async () => {
@@ -95,6 +97,10 @@ export function IpHostPage() {
     load().catch(console.error);
     const id = setInterval(() => load().catch(console.error), 10000);
     return () => clearInterval(id);
+  }, [range, customStart, customEnd, groupBy, nicId]);
+
+  useEffect(() => {
+    setPage(0);
   }, [range, customStart, customEnd, groupBy, nicId]);
 
   useEffect(() => {
@@ -152,6 +158,13 @@ export function IpHostPage() {
     [totals],
   );
 
+  const totalPages = Math.max(1, Math.ceil(rows.length / pageSize));
+  const currentPage = Math.min(page, totalPages - 1);
+  const pagedRows = useMemo(
+    () => rows.slice(currentPage * pageSize, currentPage * pageSize + pageSize),
+    [rows, currentPage, pageSize],
+  );
+
   const stats = useMemo(() => {
     const yTotals = totalsByLabel(yesterdaySeries, groupBy);
     const totalTraffic = sumSeriesBytes(series);
@@ -185,10 +198,17 @@ export function IpHostPage() {
     const cc = countryToIso2(info?.country);
     if (!cc) return null;
     return (
-      <span
-        className={cn("fi", `fi-${cc}`, "shrink-0 text-[11px]")}
+      <img
+        src={`https://flagcdn.com/w40/${cc}.png`}
+        srcSet={`https://flagcdn.com/w80/${cc}.png 2x`}
+        className="h-3.5 w-5 shrink-0 rounded-[2px] object-cover"
+        loading="lazy"
+        decoding="async"
+        alt=""
         title={info?.country ?? undefined}
-        aria-hidden
+        onError={(e) => {
+          e.currentTarget.style.display = "none";
+        }}
       />
     );
   };
@@ -208,14 +228,14 @@ export function IpHostPage() {
   );
 
   return (
-    <div className="space-y-5">
+    <div className="flex h-[calc(100dvh-2.5rem)] min-h-0 flex-col gap-4 overflow-hidden">
       {msg && (
-        <div className="rounded-md border border-[var(--color-border)] bg-[var(--color-muted)] px-3 py-2 text-sm">
+        <div className="shrink-0 rounded-md border border-[var(--color-border)] bg-[var(--color-muted)] px-3 py-2 text-sm">
           {msg}
         </div>
       )}
 
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid shrink-0 gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <SummaryCard
           label={groupBy === "ip" ? "Total IPs" : "Total Hosts"}
           value={String(stats.count)}
@@ -248,7 +268,7 @@ export function IpHostPage() {
         />
       </div>
 
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex shrink-0 flex-wrap items-center gap-2">
         <select
           className="h-9 rounded-md border border-[var(--color-border)] bg-[var(--color-muted)] px-2 text-sm"
           value={nicId}
@@ -288,10 +308,11 @@ export function IpHostPage() {
       </div>
 
       <UsageHeatmap
+        className="min-h-0 flex-1"
         title={groupBy === "ip" ? "IP traffic heatmap" : "Host traffic heatmap"}
         rowHeader={groupBy === "ip" ? "Address" : "Host"}
         rowLead={groupBy === "ip" ? countryFlag : undefined}
-        rows={rows}
+        rows={pagedRows}
         columns={columns}
         cells={cells}
         onRowContextMenu={(row, e) =>
@@ -301,6 +322,20 @@ export function IpHostPage() {
             label: row,
             kind: groupBy === "ip" ? "ip" : "host",
           })
+        }
+        footer={
+          <div className="border-t border-[var(--color-border)] px-4 py-2">
+            <Pager
+              page={currentPage}
+              pageSize={pageSize}
+              total={rows.length}
+              onPageChange={setPage}
+              onPageSizeChange={(size) => {
+                setPageSize(size);
+                setPage(0);
+              }}
+            />
+          </div>
         }
       />
 

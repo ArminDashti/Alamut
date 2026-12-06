@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Activity, AppWindow, ArrowUpDown, Clock, Shield } from "lucide-react";
 import { AppProcessIcon } from "@/components/AppProcessIcon";
 import { HistoryFilter, customToTs } from "@/components/HistoryFilter";
+import { Pager } from "@/components/Pager";
 import { SummaryCard } from "@/components/SummaryCard";
 import { UsageHeatmap } from "@/components/UsageHeatmap";
 import {
@@ -34,6 +35,8 @@ type SeriesPoint = {
 
 type CtxMenu = { x: number; y: number; processName: string };
 
+const APP_PAGE_SIZE = 8;
+
 function uniqueApps(points: SeriesPoint[]): Set<string> {
   const s = new Set<string>();
   for (const p of points) {
@@ -64,6 +67,7 @@ export function AppsPage() {
   const [blockedCount, setBlockedCount] = useState(0);
   const [ctxMenu, setCtxMenu] = useState<CtxMenu | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
+  const [page, setPage] = useState(0);
   const ctxRef = useRef<HTMLDivElement>(null);
 
   const load = async () => {
@@ -112,6 +116,10 @@ export function AppsPage() {
     load().catch(console.error);
     const id = setInterval(() => load().catch(console.error), 10000);
     return () => clearInterval(id);
+  }, [range, customStart, customEnd]);
+
+  useEffect(() => {
+    setPage(0);
   }, [range, customStart, customEnd]);
 
   useEffect(() => {
@@ -170,9 +178,15 @@ export function AppsPage() {
     }
     return [...totals.entries()]
       .sort((a, b) => b[1] - a[1])
-      .slice(0, 50)
       .map(([k]) => k);
   }, [series]);
+
+  const totalPages = Math.max(1, Math.ceil(rows.length / APP_PAGE_SIZE));
+  const currentPage = Math.min(page, totalPages - 1);
+  const pagedRows = useMemo(
+    () => rows.slice(currentPage * APP_PAGE_SIZE, currentPage * APP_PAGE_SIZE + APP_PAGE_SIZE),
+    [rows, currentPage],
+  );
 
   const cells = useMemo(
     () =>
@@ -214,14 +228,14 @@ export function AppsPage() {
   }, [series, yesterdaySeries, usageRows, range]);
 
   return (
-    <div className="space-y-5">
+    <div className="flex h-[calc(100dvh-2.5rem)] min-h-0 flex-col gap-4 overflow-hidden">
       {msg && (
-        <div className="rounded-md border border-[var(--color-border)] bg-[var(--color-muted)] px-3 py-2 text-sm">
+        <div className="shrink-0 rounded-md border border-[var(--color-border)] bg-[var(--color-muted)] px-3 py-2 text-sm">
           {msg}
         </div>
       )}
 
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+      <div className="grid shrink-0 gap-3 sm:grid-cols-2 xl:grid-cols-5">
         <SummaryCard
           label="Total Apps"
           value={String(stats.totalApps)}
@@ -265,7 +279,7 @@ export function AppsPage() {
         />
       </div>
 
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex shrink-0 flex-wrap items-center gap-2">
         <HistoryFilter
           value={range}
           onChange={setRange}
@@ -277,14 +291,25 @@ export function AppsPage() {
       </div>
 
       <UsageHeatmap
+        className="min-h-0 flex-1"
         title="App traffic heatmap"
         rowHeader="App"
         rowLead={(row) => <AppProcessIcon name={row} />}
-        rows={rows}
+        rows={pagedRows}
         columns={columns}
         cells={cells}
         onRowContextMenu={(row, e) =>
           setCtxMenu({ x: e.clientX, y: e.clientY, processName: row })
+        }
+        footer={
+          <div className="border-t border-[var(--color-border)] px-4 py-2">
+            <Pager
+              page={currentPage}
+              pageSize={APP_PAGE_SIZE}
+              total={rows.length}
+              onPageChange={setPage}
+            />
+          </div>
         }
       />
 
