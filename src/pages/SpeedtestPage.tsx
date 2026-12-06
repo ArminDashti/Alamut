@@ -12,6 +12,7 @@ import {
   Wifi,
 } from "lucide-react";
 import { HistoryFilter, customToTs } from "@/components/HistoryFilter";
+import { Pager } from "@/components/Pager";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { rpc, type HistoryRange } from "@/lib/api";
@@ -28,6 +29,8 @@ type SpeedRow = {
   ping_ms: number;
   jitter_ms: number | null;
 };
+
+const HISTORY_PAGE_SIZE = 5;
 
 function formatDateTs(ts: number): string {
   return new Date(ts * 1000).toLocaleString(undefined, {
@@ -53,7 +56,7 @@ export function SpeedtestPage() {
   const [livePing, setLivePing] = useState<number | null>(null);
   const [livePhase, setLivePhase] = useState<string | null>(null);
   const [liveServer, setLiveServer] = useState<string | null>(null);
-  const [showAll, setShowAll] = useState(false);
+  const [historyPage, setHistoryPage] = useState(0);
 
   const load = async () => {
     const start_ts = range === "custom" ? customToTs(customStart) : null;
@@ -72,6 +75,10 @@ export function SpeedtestPage() {
 
   useEffect(() => {
     load().catch((e) => setError(e instanceof Error ? e.message : String(e)));
+  }, [range, customStart, customEnd]);
+
+  useEffect(() => {
+    setHistoryPage(0);
   }, [range, customStart, customEnd]);
 
   useEffect(() => {
@@ -98,7 +105,6 @@ export function SpeedtestPage() {
   const run = async () => {
     setBusy(true);
     setError(null);
-    setShowAll(false);
     setLiveDl(0);
     setLiveUl(null);
     setLivePing(null);
@@ -273,7 +279,12 @@ export function SpeedtestPage() {
     getSpeedValue,
   );
 
-  const visibleHistory = showAll ? sortedHistory : sortedHistory.slice(0, 5);
+  const totalPages = Math.max(1, Math.ceil(sortedHistory.length / HISTORY_PAGE_SIZE));
+  const currentPage = Math.min(historyPage, totalPages - 1);
+  const pagedHistory = sortedHistory.slice(
+    currentPage * HISTORY_PAGE_SIZE,
+    currentPage * HISTORY_PAGE_SIZE + HISTORY_PAGE_SIZE,
+  );
 
   const exportCsv = () => {
     const header = "Date & Time,Server,Ping (ms),Download (Mbps),Upload (Mbps)";
@@ -298,17 +309,17 @@ export function SpeedtestPage() {
   };
 
   return (
-    <div className="space-y-5">
+    <div className="flex h-[calc(100dvh-2.5rem)] min-h-0 flex-col gap-4 overflow-hidden">
       {error && (
-        <div className="rounded-md border border-[var(--color-destructive)]/40 bg-[var(--color-destructive)]/10 px-3 py-2 text-sm">
+        <div className="shrink-0 rounded-md border border-[var(--color-destructive)]/40 bg-[var(--color-destructive)]/10 px-3 py-2 text-sm">
           {error}
         </div>
       )}
 
-      <div className="grid gap-5 xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+      <div className="grid min-h-0 flex-1 gap-4 xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
         {/* ── Test panel ─────────────────────────────────────────── */}
-        <Card className="flex flex-col">
-          <CardHeader className="flex-row items-start justify-between gap-4">
+        <Card className="flex min-h-0 flex-col">
+          <CardHeader className="flex shrink-0 flex-row items-start justify-between gap-4">
             <div>
               <p className="text-sm text-[var(--color-muted-foreground)]">
                 Your Connection
@@ -333,11 +344,11 @@ export function SpeedtestPage() {
               </p>
             </div>
           </CardHeader>
-          <CardContent className="flex flex-1 flex-col">
-            <div className="relative">
+          <CardContent className="flex min-h-0 flex-1 flex-col">
+            <div className="relative min-h-0 flex-1">
               <ReactECharts
                 option={gauge}
-                style={{ height: 340 }}
+                style={{ height: "100%", width: "100%" }}
                 notMerge={false}
                 lazyUpdate
               />
@@ -351,7 +362,7 @@ export function SpeedtestPage() {
               </div>
             </div>
 
-            <div className="mt-4 grid grid-cols-3 gap-3">
+            <div className="mt-4 grid shrink-0 grid-cols-3 gap-3">
               <div className="flex flex-col items-center gap-1 rounded-lg border border-[var(--color-border)] bg-[var(--color-muted)]/40 px-3 py-4">
                 <span className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[var(--color-muted-foreground)]">
                   <Activity className="h-3.5 w-3.5 text-[var(--color-primary)]" aria-hidden />
@@ -378,7 +389,7 @@ export function SpeedtestPage() {
               </div>
             </div>
 
-            <div className="mt-auto flex flex-col items-center gap-2 pt-6">
+            <div className="mt-auto flex shrink-0 flex-col items-center gap-2 pt-6">
               {busy ? (
                 <Button
                   variant="outline"
@@ -407,9 +418,9 @@ export function SpeedtestPage() {
         </Card>
 
         {/* ── History + Tips ─────────────────────────────────────── */}
-        <div className="flex flex-col gap-5">
-          <Card>
-            <CardHeader className="gap-3">
+        <div className="flex min-h-0 flex-col gap-4">
+          <Card className="flex min-h-0 flex-1 flex-col">
+            <CardHeader className="shrink-0 gap-3">
               <div className="flex items-center justify-between gap-3">
                 <CardTitle className="flex items-center gap-2 text-lg">
                   <TrendingUp
@@ -432,7 +443,6 @@ export function SpeedtestPage() {
                 value={range}
                 onChange={(v) => {
                   setRange(v);
-                  setShowAll(false);
                 }}
                 customStart={customStart}
                 customEnd={customEnd}
@@ -441,88 +451,85 @@ export function SpeedtestPage() {
                 labels={{ week: "7 Days", months: "30 Days" }}
               />
             </CardHeader>
-            <CardContent className="overflow-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="text-left text-xs text-[var(--color-muted-foreground)]">
-                    <th className="py-2 pr-2 font-medium">Date &amp; Time</th>
-                    <SortableTh
-                      label="Server"
-                      active={sort.key === "server"}
-                      dir={sort.dir}
-                      onClick={() => toggle("server")}
-                    />
-                    <SortableTh
-                      label="Ping (ms)"
-                      active={sort.key === "ping"}
-                      dir={sort.dir}
-                      onClick={() => toggle("ping")}
-                    />
-                    <SortableTh
-                      label="Download (Mbps)"
-                      active={sort.key === "download"}
-                      dir={sort.dir}
-                      onClick={() => toggle("download")}
-                    />
-                    <SortableTh
-                      label="Upload (Mbps)"
-                      active={sort.key === "upload"}
-                      dir={sort.dir}
-                      onClick={() => toggle("upload")}
-                    />
-                    <th className="w-8" />
-                  </tr>
-                </thead>
-                <tbody>
-                  {visibleHistory.map((h) => (
-                    <tr
-                      key={h.id}
-                      className="border-t border-[var(--color-border)] transition-colors hover:bg-[var(--color-muted)]/40"
-                    >
-                      <td className="py-2.5 pr-2 whitespace-nowrap">
-                        {formatDateTs(h.ts)}
-                      </td>
-                      <td className="py-2.5 pr-2">{h.server_name ?? "Auto Select"}</td>
-                      <td className="py-2.5 pr-2 tabular-nums">
-                        {Math.round(h.ping_ms)}
-                      </td>
-                      <td className="py-2.5 pr-2 font-medium tabular-nums">
-                        {h.download_mbps.toFixed(2)}
-                      </td>
-                      <td className="py-2.5 tabular-nums">
-                        {h.upload_mbps.toFixed(2)}
-                      </td>
-                      <td className="py-2.5 text-right">
-                        <ChevronRight
-                          className="ml-auto h-4 w-4 text-[var(--color-muted-foreground)]"
-                          aria-hidden
-                        />
-                      </td>
+            <CardContent className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden">
+              <div className="min-h-0 flex-1 overflow-hidden">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="text-left text-xs text-[var(--color-muted-foreground)]">
+                      <th className="py-2 pr-2 font-medium">Date &amp; Time</th>
+                      <SortableTh
+                        label="Server"
+                        active={sort.key === "server"}
+                        dir={sort.dir}
+                        onClick={() => toggle("server")}
+                      />
+                      <SortableTh
+                        label="Ping (ms)"
+                        active={sort.key === "ping"}
+                        dir={sort.dir}
+                        onClick={() => toggle("ping")}
+                      />
+                      <SortableTh
+                        label="Download (Mbps)"
+                        active={sort.key === "download"}
+                        dir={sort.dir}
+                        onClick={() => toggle("download")}
+                      />
+                      <SortableTh
+                        label="Upload (Mbps)"
+                        active={sort.key === "upload"}
+                        dir={sort.dir}
+                        onClick={() => toggle("upload")}
+                      />
+                      <th className="w-8" />
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-              {history.length === 0 && (
-                <p className="py-6 text-center text-sm text-[var(--color-muted-foreground)]">
-                  No speed tests yet
-                </p>
-              )}
-              {history.length > 5 && (
-                <div className="mt-3 flex justify-center">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="text-[var(--color-primary)]"
-                    onClick={() => setShowAll((s) => !s)}
-                  >
-                    {showAll ? "Show Less" : "View All History"}
-                  </Button>
-                </div>
-              )}
+                  </thead>
+                  <tbody>
+                    {pagedHistory.map((h) => (
+                      <tr
+                        key={h.id}
+                        className="border-t border-[var(--color-border)] transition-colors hover:bg-[var(--color-muted)]/40"
+                      >
+                        <td className="py-2.5 pr-2 whitespace-nowrap">
+                          {formatDateTs(h.ts)}
+                        </td>
+                        <td className="py-2.5 pr-2">{h.server_name ?? "Auto Select"}</td>
+                        <td className="py-2.5 pr-2 tabular-nums">
+                          {Math.round(h.ping_ms)}
+                        </td>
+                        <td className="py-2.5 pr-2 font-medium tabular-nums">
+                          {h.download_mbps.toFixed(2)}
+                        </td>
+                        <td className="py-2.5 tabular-nums">
+                          {h.upload_mbps.toFixed(2)}
+                        </td>
+                        <td className="py-2.5 text-right">
+                          <ChevronRight
+                            className="ml-auto h-4 w-4 text-[var(--color-muted-foreground)]"
+                            aria-hidden
+                          />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                {history.length === 0 && (
+                  <p className="py-6 text-center text-sm text-[var(--color-muted-foreground)]">
+                    No speed tests yet
+                  </p>
+                )}
+              </div>
+              <Pager
+                className="shrink-0"
+                page={currentPage}
+                pageSize={HISTORY_PAGE_SIZE}
+                total={sortedHistory.length}
+                onPageChange={setHistoryPage}
+              />
             </CardContent>
           </Card>
 
-          <Card>
+          <Card className="shrink-0">
             <CardHeader>
               <CardTitle className="flex items-center gap-2 text-base">
                 <Lightbulb className="h-5 w-5 text-[var(--color-warning)]" aria-hidden />

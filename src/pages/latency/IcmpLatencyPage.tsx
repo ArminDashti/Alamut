@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import ReactECharts from "echarts-for-react";
 import { HistoryFilter, customToTs } from "@/components/HistoryFilter";
 import { LatencyPeriodGrid } from "@/components/LatencyPeriodGrid";
+import { Pager } from "@/components/Pager";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -29,6 +30,7 @@ type PingPoint = {
 };
 
 const SERIES_COLORS = ["#3d9cf0", "#3ecf8e", "#e6b84d", "#bd93f9", "#f14c4c", "#7eb6ff"];
+const RECENT_PAGE_SIZE = 10;
 
 function formatMs(value: number | null | undefined): string {
   if (value == null || !Number.isFinite(value)) return "—";
@@ -77,6 +79,7 @@ export function IcmpLatencyPage() {
   const [modalOpen, setModalOpen] = useState(false);
   const [newHost, setNewHost] = useState("");
   const [msg, setMsg] = useState<string | null>(null);
+  const [recentPage, setRecentPage] = useState(0);
 
   const loadSettings = async () => {
     const r = await rpc<{ type: "Settings"; data: AppSettings }>({ method: "GetSettings" });
@@ -136,6 +139,10 @@ export function IcmpLatencyPage() {
       clearInterval(id);
     };
   }, []);
+
+  useEffect(() => {
+    setRecentPage(0);
+  }, [nicId]);
 
   const columns = useMemo(
     () => buildPeriodColumns(range, customStart, customEnd),
@@ -228,6 +235,13 @@ export function IcmpLatencyPage() {
     [recent, nicId],
   );
 
+  const recentTotalPages = Math.max(1, Math.ceil(recentFiltered.length / RECENT_PAGE_SIZE));
+  const recentCurrentPage = Math.min(recentPage, recentTotalPages - 1);
+  const pagedRecent = recentFiltered.slice(
+    recentCurrentPage * RECENT_PAGE_SIZE,
+    recentCurrentPage * RECENT_PAGE_SIZE + RECENT_PAGE_SIZE,
+  );
+
   const recentOk = recentFiltered.filter((r) => r.success).length;
   const recentStats = {
     ok: recentOk,
@@ -271,8 +285,8 @@ export function IcmpLatencyPage() {
   };
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
+    <div className="flex h-[calc(100dvh-2.5rem)] min-h-0 flex-col gap-4 overflow-hidden">
+      <div className="flex shrink-0 flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-lg font-semibold tracking-tight">ICMP latency</h1>
           <p className="mt-1 text-sm text-[var(--color-muted-foreground)]">
@@ -284,12 +298,12 @@ export function IcmpLatencyPage() {
       </div>
 
       {msg && (
-        <div className="rounded-md border border-[var(--color-border)] bg-[var(--color-muted)] px-3 py-2 text-sm">
+        <div className="shrink-0 rounded-md border border-[var(--color-border)] bg-[var(--color-muted)] px-3 py-2 text-sm">
           {msg}
         </div>
       )}
 
-      <Card>
+      <Card className="shrink-0">
         <CardHeader className="flex-row items-center justify-between py-3">
           <CardTitle className="text-base">Ping targets</CardTitle>
           <span className="text-xs text-[var(--color-muted-foreground)]">
@@ -321,7 +335,7 @@ export function IcmpLatencyPage() {
         </CardContent>
       </Card>
 
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex shrink-0 flex-wrap items-center gap-2">
         <select
           className="h-9 rounded-md border border-[var(--color-border)] bg-[var(--color-muted)] px-2 text-sm"
           value={nicId}
@@ -345,7 +359,7 @@ export function IcmpLatencyPage() {
         />
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid shrink-0 gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard
           label="Recent replies"
           value={
@@ -366,92 +380,115 @@ export function IcmpLatencyPage() {
         />
       </div>
 
-      <Card>
-        <CardHeader className="flex-row items-center justify-between py-3">
-          <CardTitle className="text-base">Round-trip time</CardTitle>
-          <span className="text-xs text-[var(--color-muted-foreground)]">ms</span>
-        </CardHeader>
-        <CardContent>
-          {seriesTargets.length === 0 ? (
-            <p className="py-10 text-center text-sm text-[var(--color-muted-foreground)]">
-              No samples for this range yet.
-            </p>
-          ) : (
-            <ReactECharts option={chartOption} style={{ height: 260 }} />
-          )}
-        </CardContent>
-      </Card>
+      <div className="grid min-h-0 flex-1 gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <div className="flex min-h-0 flex-col gap-4">
+          <Card className="flex min-h-0 flex-1 flex-col">
+            <CardHeader className="flex shrink-0 flex-row items-center justify-between py-3">
+              <CardTitle className="text-base">Round-trip time</CardTitle>
+              <span className="text-xs text-[var(--color-muted-foreground)]">ms</span>
+            </CardHeader>
+            <CardContent className="flex min-h-0 flex-1 flex-col">
+              {seriesTargets.length === 0 ? (
+                <p className="py-10 text-center text-sm text-[var(--color-muted-foreground)]">
+                  No samples for this range yet.
+                </p>
+              ) : (
+                <div className="min-h-0 flex-1">
+                  <ReactECharts
+                    option={chartOption}
+                    style={{ height: "100%", width: "100%" }}
+                  />
+                </div>
+              )}
+            </CardContent>
+          </Card>
 
-      <LatencyPeriodGrid rows={rows} columns={columns} cells={cells} unit="ms" />
+          <div className="max-h-[240px] shrink-0 overflow-auto">
+            <LatencyPeriodGrid rows={rows} columns={columns} cells={cells} unit="ms" />
+          </div>
+        </div>
 
-      <Card>
-        <CardHeader className="flex-row items-center justify-between py-3">
-          <CardTitle className="text-base">Recent probes</CardTitle>
-          <span className="text-xs text-[var(--color-muted-foreground)]">
-            Latest {recentFiltered.length}
-            {recentFiltered.length < recent.length ? ` of ${recent.length}` : ""}
-          </span>
-        </CardHeader>
-        <CardContent className="p-0">
-          {recentFiltered.length === 0 ? (
-            <p className="px-4 py-8 text-center text-sm text-[var(--color-muted-foreground)]">
-              No probes recorded yet.
-            </p>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="text-left text-[11px] uppercase tracking-wide text-[var(--color-muted-foreground)]">
-                    <th className="px-4 py-2 font-medium">Time</th>
-                    <th className="px-4 py-2 font-medium">Target</th>
-                    <th className="px-4 py-2 font-medium">Adapter</th>
-                    <th className="px-4 py-2 text-right font-medium">RTT</th>
-                    <th className="px-4 py-2 font-medium">Result</th>
-                    <th className="px-4 py-2 font-medium">Detail</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {recentFiltered.slice(0, 30).map((r, index) => (
-                    <tr
-                      key={`${r.ts}-${r.target}-${r.nic_id ?? "none"}-${index}`}
-                      className="border-t border-[var(--color-border)]"
-                    >
-                      <td className="whitespace-nowrap px-4 py-2 tabular-nums text-[var(--color-muted-foreground)]">
-                        {new Date(r.ts * 1000).toLocaleString()}
-                      </td>
-                      <td className="px-4 py-2">{r.target}</td>
-                      <td
-                        className="max-w-[220px] truncate px-4 py-2 text-[var(--color-muted-foreground)]"
-                        title={r.nic_name ?? r.nic_id ?? "Default route"}
-                      >
-                        {r.nic_name ?? (r.nic_id ? r.nic_id : "Default route")}
-                      </td>
-                      <td className="px-4 py-2 text-right tabular-nums">{formatMs(r.rtt_ms)}</td>
-                      <td className="px-4 py-2">
-                        <span
-                          className={
-                            r.success
-                              ? "rounded-full bg-emerald-500/15 px-2 py-0.5 text-xs font-medium text-emerald-400"
-                              : "rounded-full bg-red-500/15 px-2 py-0.5 text-xs font-medium text-red-400"
-                          }
+        <Card className="flex min-h-0 flex-1 flex-col">
+          <CardHeader className="flex shrink-0 flex-row items-center justify-between py-3">
+            <CardTitle className="text-base">Recent probes</CardTitle>
+            <span className="text-xs text-[var(--color-muted-foreground)]">
+              Latest {recentFiltered.length}
+              {recentFiltered.length < recent.length ? ` of ${recent.length}` : ""}
+            </span>
+          </CardHeader>
+          <CardContent className="flex min-h-0 flex-1 flex-col p-0">
+            <div className="min-h-0 flex-1 overflow-hidden">
+              {recentFiltered.length === 0 ? (
+                <p className="px-4 py-8 text-center text-sm text-[var(--color-muted-foreground)]">
+                  No probes recorded yet.
+                </p>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="text-left text-[11px] uppercase tracking-wide text-[var(--color-muted-foreground)]">
+                        <th className="px-4 py-2 font-medium">Time</th>
+                        <th className="px-4 py-2 font-medium">Target</th>
+                        <th className="px-4 py-2 font-medium">Adapter</th>
+                        <th className="px-4 py-2 text-right font-medium">RTT</th>
+                        <th className="px-4 py-2 font-medium">Result</th>
+                        <th className="px-4 py-2 font-medium">Detail</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {pagedRecent.map((r, index) => (
+                        <tr
+                          key={`${r.ts}-${r.target}-${r.nic_id ?? "none"}-${index}`}
+                          className="border-t border-[var(--color-border)]"
                         >
-                          {r.success ? "OK" : "Failed"}
-                        </span>
-                      </td>
-                      <td
-                        className="max-w-[360px] truncate px-4 py-2 text-xs text-red-400"
-                        title={r.error ?? ""}
-                      >
-                        {r.success ? "" : firstErrorLine(r.error)}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+                          <td className="whitespace-nowrap px-4 py-2 tabular-nums text-[var(--color-muted-foreground)]">
+                            {new Date(r.ts * 1000).toLocaleString()}
+                          </td>
+                          <td className="px-4 py-2">{r.target}</td>
+                          <td
+                            className="max-w-[220px] truncate px-4 py-2 text-[var(--color-muted-foreground)]"
+                            title={r.nic_name ?? r.nic_id ?? "Default route"}
+                          >
+                            {r.nic_name ?? (r.nic_id ? r.nic_id : "Default route")}
+                          </td>
+                          <td className="px-4 py-2 text-right tabular-nums">
+                            {formatMs(r.rtt_ms)}
+                          </td>
+                          <td className="px-4 py-2">
+                            <span
+                              className={
+                                r.success
+                                  ? "rounded-full bg-emerald-500/15 px-2 py-0.5 text-xs font-medium text-emerald-400"
+                                  : "rounded-full bg-red-500/15 px-2 py-0.5 text-xs font-medium text-red-400"
+                              }
+                            >
+                              {r.success ? "OK" : "Failed"}
+                            </span>
+                          </td>
+                          <td
+                            className="max-w-[360px] truncate px-4 py-2 text-xs text-red-400"
+                            title={r.error ?? ""}
+                          >
+                            {r.success ? "" : firstErrorLine(r.error)}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
             </div>
-          )}
-        </CardContent>
-      </Card>
+            <div className="shrink-0 border-t border-[var(--color-border)] px-4 py-2">
+              <Pager
+                page={recentCurrentPage}
+                pageSize={RECENT_PAGE_SIZE}
+                total={recentFiltered.length}
+                onPageChange={setRecentPage}
+              />
+            </div>
+          </CardContent>
+        </Card>
+      </div>
 
       <Dialog open={modalOpen} onOpenChange={setModalOpen}>
         <DialogHeader>
