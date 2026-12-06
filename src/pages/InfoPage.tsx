@@ -65,7 +65,8 @@ const ACCENT = {
   },
 } satisfies Record<string, Accent>;
 
-const PAGE_SIZE = 6;
+const CARDS_PER_ROW = 3;
+const MAX_PAGES = 3;
 
 function formatMhz(value: number | null | undefined): string {
   if (value == null || !Number.isFinite(value) || value <= 0) return "—";
@@ -506,15 +507,42 @@ export function InfoPage() {
     return next;
   }, [cpu, cpuTemp, cpuUtil, disks, gpus, gpuTemps, host, mb, mem, os, uptimeSecs, user]);
 
-  const totalPages = Math.max(1, Math.ceil(cards.length / PAGE_SIZE));
+  // Split the cards over at most three pages, balanced so no page is left with a
+  // single orphan card (7 cards → 3 / 2 / 2, 13 cards → 5 / 4 / 4).
+  const pages = useMemo(() => {
+    const total = cards.length;
+    const count = Math.min(MAX_PAGES, Math.max(1, Math.ceil(total / CARDS_PER_ROW)));
+    const base = Math.floor(total / count);
+    const remainder = total % count;
+    const out: (typeof cards)[] = [];
+    let offset = 0;
+    for (let i = 0; i < count; i += 1) {
+      const size = base + (i < remainder ? 1 : 0);
+      out.push(cards.slice(offset, offset + size));
+      offset += size;
+    }
+    return out;
+  }, [cards]);
+
+  const totalPages = pages.length;
   const currentPage = Math.min(page, totalPages - 1);
-  const visible = cards.slice(currentPage * PAGE_SIZE, currentPage * PAGE_SIZE + PAGE_SIZE);
+  const visible = pages[currentPage] ?? [];
+  const pageStart = pages
+    .slice(0, currentPage)
+    .reduce((sum, chunk) => sum + chunk.length, 0);
+  const multiRow = pages.some((chunk) => chunk.length > CARDS_PER_ROW);
 
   return (
     <div className="flex h-[calc(100dvh-2.5rem)] min-h-0 flex-col gap-4 overflow-hidden">
       {error ? <p className="shrink-0 text-sm text-red-400">{error}</p> : null}
 
-      <div className="grid min-h-0 flex-1 auto-rows-fr gap-4 lg:grid-cols-3">
+      <div
+        className={cn(
+          "grid min-h-0 flex-1 auto-rows-fr gap-4",
+          "grid-cols-1 sm:grid-cols-2 lg:grid-cols-3",
+          multiRow && "lg:grid-rows-2",
+        )}
+      >
         {visible.map((card) => (
           <div key={card.key} className="min-h-0">
             {card.node}
@@ -523,30 +551,35 @@ export function InfoPage() {
       </div>
 
       {totalPages > 1 ? (
-        <div className="flex shrink-0 items-center justify-end gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={currentPage === 0}
-            onClick={() => setPage((p) => Math.max(0, p - 1))}
-            className="gap-1"
-          >
-            <ChevronLeft className="h-4 w-4" />
-            Prev
-          </Button>
-          <span className="text-xs text-[var(--color-muted-foreground)]">
-            Page {currentPage + 1} of {totalPages}
+        <div className="flex shrink-0 flex-wrap items-center gap-3 text-xs text-[var(--color-muted-foreground)]">
+          <span className="tabular-nums">
+            {pageStart + 1}-{pageStart + visible.length} of {cards.length}
           </span>
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={currentPage >= totalPages - 1}
-            onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))}
-            className="gap-1"
-          >
-            Next
-            <ChevronRight className="h-4 w-4" />
-          </Button>
+          <div className="ml-auto flex items-center gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={currentPage === 0}
+              onClick={() => setPage(Math.max(0, currentPage - 1))}
+              className="gap-1"
+            >
+              <ChevronLeft className="h-4 w-4" />
+              Prev
+            </Button>
+            <span className="tabular-nums">
+              Page {currentPage + 1} of {totalPages}
+            </span>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={currentPage >= totalPages - 1}
+              onClick={() => setPage(Math.min(totalPages - 1, currentPage + 1))}
+              className="gap-1"
+            >
+              Next
+              <ChevronRight className="h-4 w-4" />
+            </Button>
+          </div>
         </div>
       ) : null}
     </div>
