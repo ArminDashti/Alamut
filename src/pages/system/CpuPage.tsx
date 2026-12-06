@@ -909,7 +909,7 @@ export function CpuPage() {
             </div>
           ) : (
             <div ref={processListRef} className="flex min-h-0 flex-1 flex-col">
-              <ul className="flex min-h-0 flex-1 flex-col overflow-hidden">
+              <ul className="flex min-h-0 flex-1 flex-col overflow-y-auto">
                 {visibleProcesses.map((process, index) => {
                   const pct = clampPct(process.cpu_percent);
                   const width = maxProcess > 0 ? (pct / maxProcess) * 100 : 0;
@@ -983,7 +983,7 @@ export function CpuPage() {
               </div>
 
               {thermalView.shownGroups.length > 0 && (
-                <div className="min-h-0 flex-1 overflow-hidden columns-2 gap-x-6">
+                <div className="min-h-0 flex-1 overflow-y-auto columns-2 gap-x-6">
                   {thermalView.shownGroups.map((group) => (
                     <Fragment key={group.key}>
                       <div className="mt-1 mb-0.5 flex items-baseline justify-between gap-2 border-b border-[var(--color-border)] pb-0.5 break-inside-avoid first:mt-0">
