@@ -25,6 +25,8 @@ export function UsageHeatmap({
   columns,
   cells,
   onRowContextMenu,
+  footer,
+  className,
 }: {
   title: string;
   rowHeader: string;
@@ -34,6 +36,9 @@ export function UsageHeatmap({
   columns: PeriodColumn[];
   cells: Map<string, CellAgg>;
   onRowContextMenu?: (row: string, e: React.MouseEvent) => void;
+  /** Optional footer rendered under the table (e.g. a pager). */
+  footer?: React.ReactNode;
+  className?: string;
 }) {
   const [sortKey, setSortKey] = useState<string | null>("__total__");
   const [sortDir, setSortDir] = useState<SortDir>("desc");
@@ -96,8 +101,13 @@ export function UsageHeatmap({
   }
 
   return (
-    <div className="overflow-hidden rounded-xl border border-[var(--color-border)] bg-[var(--color-card)]/90">
-      <div className="flex flex-wrap items-center justify-end gap-2 border-b border-[var(--color-border)] px-4 py-2.5">
+    <div
+      className={cn(
+        "flex flex-col overflow-hidden rounded-xl border border-[var(--color-border)] bg-[var(--color-card)]/90",
+        className,
+      )}
+    >
+      <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-b border-[var(--color-border)] px-4 py-2.5">
         <span className="mr-auto text-xs text-[var(--color-muted-foreground)]">{title}</span>
         <span className="text-[10px] text-[var(--color-muted-foreground)]">Less Traffic</span>
         {[0.15, 0.35, 0.55, 0.75, 1].map((i) => (
@@ -112,7 +122,7 @@ export function UsageHeatmap({
         <span className="h-3 w-5 rounded-sm bg-[var(--color-muted)]/80" title="No data" />
         <span className="text-[10px] text-[var(--color-muted-foreground)]">No Data</span>
       </div>
-      <div className="overflow-auto">
+      <div className="min-h-0 flex-1 overflow-auto">
         <table className="min-w-full border-collapse text-[11px]">
           <thead>
             <tr className="bg-[var(--color-muted)]/40">
@@ -205,6 +215,7 @@ export function UsageHeatmap({
           </tbody>
         </table>
       </div>
+      {footer ? <div className="shrink-0">{footer}</div> : null}
     </div>
   );
 }

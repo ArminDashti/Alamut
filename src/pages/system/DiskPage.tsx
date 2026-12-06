@@ -1,11 +1,15 @@
 import { useEffect, useState } from "react";
 import { customToTs } from "@/components/HistoryFilter";
+import { HwVendorLogo } from "@/components/HwVendorLogo";
+import { Pager } from "@/components/Pager";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { matchHwVendor } from "@/lib/hwVendor";
 import { cn } from "@/lib/utils";
 import {
   rpc,
   type DiskKind,
   type DiskSnapshot,
+  type HardwareInventory,
   type HistoryRange,
   type MetricSummary,
   type SystemMetricPoint,
@@ -20,14 +24,18 @@ const emptySummary = (): MetricSummary => ({
   sample_count: 0,
 });
 
+const DISK_PAGE_SIZE = 10;
+
 export function DiskPage({ kind }: { kind: DiskKind }) {
   const title = kind === "ssd" ? "SSD" : "HDD";
   const [disks, setDisks] = useState<DiskSnapshot[]>([]);
+  const [inventory, setInventory] = useState<HardwareInventory | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [range, setRange] = useState<HistoryRange>("today");
   const [customStart, setCustomStart] = useState("");
   const [customEnd, setCustomEnd] = useState("");
+  const [volumePage, setVolumePage] = useState(0);
   const [series, setSeries] = useState<SystemMetricPoint[]>([]);
   const [summary, setSummary] = useState<MetricSummary>(emptySummary);
 
@@ -59,6 +67,20 @@ export function DiskPage({ kind }: { kind: DiskKind }) {
   }, [kind]);
 
   useEffect(() => {
+    let alive = true;
+    rpc<{ type: "HardwareInventory"; data: HardwareInventory }>({
+      method: "GetHardwareInventory",
+    })
+      .then((r) => {
+        if (alive) setInventory(r.data);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  useEffect(() => {
     if (!selectedId) {
       setSeries([]);
       setSummary(emptySummary());
@@ -88,23 +110,43 @@ export function DiskPage({ kind }: { kind: DiskKind }) {
 
   const selected = disks.find((d) => d.id === selectedId) ?? null;
 
-  return (
-    <div className="space-y-6">
+  const selectedInfo = (() => {
+    const list = (inventory?.disks ?? []).filter((d) => d.kind === kind);
+    if (!selected) return list[0] ?? null;
+    const name = `${selected.name} ${selected.mount_point}`.toLowerCase();
+    return (
+      list.find((d) => d.model && name.includes(d.model.toLowerCase())) ??
+      list.find((d) => d.model && d.model.toLowerCase().includes(selected.name.toLowerCase())) ??
+      list[0] ??
+      null
+    );
+  })();
 
-      {error && <p className="text-sm text-red-400">{error}</p>}
+  const volumeTotalPages = Math.max(1, Math.ceil(disks.length / DISK_PAGE_SIZE));
+  const volumeCurrentPage = Math.min(volumePage, volumeTotalPages - 1);
+  const pagedDisks = disks.slice(
+    volumeCurrentPage * DISK_PAGE_SIZE,
+    volumeCurrentPage * DISK_PAGE_SIZE + DISK_PAGE_SIZE,
+  );
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-hidden">
+
+      {error && <p className="shrink-0 text-sm text-red-400">{error}</p>}
 
       {disks.length === 0 ? (
-        <p className="text-sm text-[var(--color-muted-foreground)]">
+        <p className="shrink-0 text-sm text-[var(--color-muted-foreground)]">
           No {title} volumes detected.
         </p>
       ) : (
-        <div className="grid gap-4 lg:grid-cols-[220px_1fr]">
-          <Card>
-            <CardHeader className="py-3">
+        <div className="grid shrink-0 gap-4 lg:grid-cols-[220px_1fr]">
+          <Card className="flex min-h-0 flex-col">
+            <CardHeader className="shrink-0 py-3">
               <CardTitle className="text-base">Volumes</CardTitle>
             </CardHeader>
-            <CardContent className="space-y-1 p-2 pt-0">
-              {disks.map((d) => (
+            <CardContent className="flex min-h-0 flex-1 flex-col gap-2 p-2 pt-0">
+              <div className="min-h-0 flex-1 space-y-1 overflow-hidden">
+              {pagedDisks.map((d) => (
                 <button
                   key={d.id}
                   type="button"
@@ -122,13 +164,27 @@ export function DiskPage({ kind }: { kind: DiskKind }) {
                   </div>
                 </button>
               ))}
+              </div>
+              <Pager
+                className="shrink-0"
+                page={volumeCurrentPage}
+                pageSize={DISK_PAGE_SIZE}
+                total={disks.length}
+                onPageChange={setVolumePage}
+              />
             </CardContent>
           </Card>
 
           <div className="grid gap-4 lg:grid-cols-[1fr_180px]">
             <Card>
-              <CardHeader className="py-3">
+              <CardHeader className="flex-row items-center justify-between space-y-0 py-3">
                 <CardTitle className="text-base">Details</CardTitle>
+                {selectedInfo ? (
+                  <HwVendorLogo
+                    vendor={matchHwVendor(selectedInfo.brand, selectedInfo.model)}
+                    className="h-8 w-auto max-w-[5rem] object-contain"
+                  />
+                ) : null}
               </CardHeader>
               <CardContent className="grid gap-2 text-sm sm:grid-cols-2">
                 <Info label="Name" value={selected?.name || "—"} />
@@ -223,9 +279,9 @@ export function StoragePage() {
   }, [hasHdd, kind]);
 
   return (
-    <div className="space-y-4">
+    <div className="flex h-[calc(100dvh-2.5rem)] min-h-0 flex-col gap-4 overflow-hidden">
       {hasHdd && (
-        <div className="inline-flex items-center gap-1 rounded-full bg-[var(--color-muted)]/40 p-1">
+        <div className="inline-flex shrink-0 items-center gap-1 self-start rounded-full bg-[var(--color-muted)]/40 p-1">
           {(["ssd", "hdd"] as DiskKind[]).map((k) => (
             <button
               key={k}

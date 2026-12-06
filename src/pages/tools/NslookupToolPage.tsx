@@ -1,17 +1,13 @@
 import { useCallback, useRef, useState } from "react";
 import {
-  BarChart3,
   Check,
   Clock,
   Copy,
   Globe,
   Layers,
   Lightbulb,
-  MessageSquareText,
   Search,
   Server,
-  Terminal,
-  Waypoints,
   X,
 } from "lucide-react";
 import { CountryBadge } from "@/components/CountryBadge";
@@ -168,9 +164,9 @@ function CopyButton({
 export function NslookupToolPage() {
   const [query, setQuery] = useState("google.com");
   const [rows, setRows] = useState<RecordRow[]>([]);
-  const [raw, setRaw] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [showAll, setShowAll] = useState(false);
   const [summary, setSummary] = useState<{
     domain: string;
     serverName: string | null;
@@ -214,7 +210,7 @@ export function NslookupToolPage() {
     setBusy(true);
     setError(null);
     setRows([]);
-    setRaw("");
+    setShowAll(false);
     setSummary(null);
     try {
       const started = performance.now();
@@ -224,7 +220,6 @@ export function NslookupToolPage() {
       }>({ method: "RunNslookup", params: { query: q } });
       const elapsed = Math.max(0, Math.round(performance.now() - started));
       const parsed = parseRawOutput(r.data.raw);
-      setRaw(r.data.raw);
       setSummary({
         domain: q,
         serverName: parsed.serverName,
@@ -247,26 +242,21 @@ export function NslookupToolPage() {
           ),
         );
       }
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+    } catch {
+      setError("The lookup could not be completed. Check the domain and try again.");
     } finally {
       setBusy(false);
     }
   };
 
-  const primaryTypeLabel = (() => {
-    const type = rows[0]?.type;
-    if (!type) return null;
-    if (type === "A") return "A (Address)";
-    if (type === "AAAA") return "AAAA (IPv6)";
-    return type;
-  })();
+  const visibleRows = showAll ? sortedRows : sortedRows.slice(0, 10);
+  const canShowMore = sortedRows.length > 10;
 
   return (
-    <div className="space-y-4">
+    <div className="flex h-full min-h-0 flex-col gap-3">
       {/* Search */}
       <Card
-        className="border-[var(--color-accent)]/25"
+        className="shrink-0 border-[var(--color-accent)]/25"
         style={{
           backgroundImage:
             "linear-gradient(120deg, color-mix(in srgb, var(--color-accent) 14%, transparent), transparent 55%)",
@@ -327,16 +317,54 @@ export function NslookupToolPage() {
       </Card>
 
       {error && (
-        <div className="rounded-md border border-[var(--color-destructive)]/40 bg-[var(--color-destructive)]/10 px-3 py-2 text-sm">
+        <div className="shrink-0 rounded-md border border-[var(--color-destructive)]/40 bg-[var(--color-destructive)]/10 px-3 py-2 text-sm">
           {error}
         </div>
       )}
 
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
-        <div className="min-w-0 space-y-4">
+      {summary ? (
+        <div className="grid shrink-0 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          {[
+            {
+              icon: Globe,
+              label: "Server",
+              value: summary.serverName ?? "—",
+            },
+            {
+              icon: Server,
+              label: "Address",
+              value: summary.serverAddress ?? "—",
+            },
+            {
+              icon: Clock,
+              label: "Query Time",
+              value: summary.queryTimeMs != null ? `${summary.queryTimeMs} ms` : "—",
+            },
+            {
+              icon: Layers,
+              label: "Record Count",
+              value: String(rows.length),
+            },
+          ].map(({ icon: Icon, label, value }) => (
+            <div
+              key={label}
+              className="flex items-center gap-2.5 rounded-lg border border-[var(--color-border)]/60 bg-[var(--color-muted)]/40 px-3 py-2.5"
+            >
+              <Icon className="h-4 w-4 shrink-0 text-[var(--color-accent)]" />
+              <span className="text-sm text-[var(--color-muted-foreground)]">{label}</span>
+              <span className="ml-auto max-w-[150px] truncate text-right text-sm font-medium">
+                {value}
+              </span>
+            </div>
+          ))}
+        </div>
+      ) : null}
+
+      <div className="grid min-h-0 flex-1 gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
+        <div className="flex min-h-0 min-w-0 flex-col">
           {/* Records */}
-          <Card>
-            <CardHeader className="flex-row items-center justify-between space-y-0">
+          <Card className="flex min-h-0 flex-1 flex-col">
+            <CardHeader className="shrink-0 flex-row items-center justify-between space-y-0">
               <SectionTitle
                 icon={Layers}
                 iconClass="bg-[var(--color-accent)]/15 text-[var(--color-accent)]"
@@ -349,7 +377,7 @@ export function NslookupToolPage() {
                 </span>
               )}
             </CardHeader>
-            <CardContent className="overflow-auto">
+            <CardContent className="min-h-0 flex-1 overflow-auto">
               <table className="w-full text-sm">
                 <thead>
                   <tr className="text-left text-xs uppercase tracking-wide text-[var(--color-muted-foreground)]">
@@ -398,7 +426,7 @@ export function NslookupToolPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {sortedRows.map((row, i) => {
+                  {visibleRows.map((row, i) => {
                     const nameText = row.nameserver ?? row.display;
                     return (
                       <tr
@@ -463,104 +491,26 @@ export function NslookupToolPage() {
               {rows.length === 0 && !busy && (
                 <p className="py-6 text-center text-sm text-[var(--color-muted-foreground)]">
                   {summary
-                    ? "No records found for this domain."
-                    : "Results appear here after lookup."}
+                    ? "No records were found for this domain."
+                    : "Enter a domain and run a lookup to see its records."}
                 </p>
               )}
+              {canShowMore ? (
+                <div className="flex justify-center pt-3">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setShowAll((s) => !s)}
+                  >
+                    {showAll ? "Show less" : `Show all ${sortedRows.length}`}
+                  </Button>
+                </div>
+              ) : null}
             </CardContent>
           </Card>
-
-          {/* Raw output */}
-          {raw && (
-            <Card>
-              <CardHeader className="flex-row items-center justify-between space-y-0">
-                <SectionTitle
-                  icon={Terminal}
-                  iconClass="bg-[var(--color-primary)]/15 text-[var(--color-primary)]"
-                >
-                  Raw Output
-                </SectionTitle>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="gap-1.5"
-                  onClick={() => copy("raw", raw)}
-                >
-                  {copiedKey === "raw" ? (
-                    <Check className="h-3.5 w-3.5 text-[var(--color-success)]" />
-                  ) : (
-                    <Copy className="h-3.5 w-3.5" />
-                  )}
-                  Copy
-                </Button>
-              </CardHeader>
-              <CardContent>
-                <pre className="max-h-96 overflow-auto whitespace-pre-wrap rounded-lg border border-[var(--color-border)] bg-[var(--color-background)]/60 p-4 font-mono text-xs leading-relaxed">
-                  {raw}
-                </pre>
-              </CardContent>
-            </Card>
-          )}
         </div>
 
-        <div className="space-y-4">
-          {/* Summary */}
-          <Card>
-            <CardHeader>
-              <SectionTitle
-                icon={BarChart3}
-                iconClass="bg-[var(--color-success)]/15 text-[var(--color-success)]"
-              >
-                Summary
-              </SectionTitle>
-            </CardHeader>
-            <CardContent className="space-y-2">
-              {[
-                {
-                  icon: Globe,
-                  label: "Domain",
-                  value: summary ? summary.domain : "—",
-                },
-                {
-                  icon: Waypoints,
-                  label: "Record Type",
-                  value: primaryTypeLabel ?? "—",
-                },
-                {
-                  icon: MessageSquareText,
-                  label: "Total Records",
-                  value: summary ? String(rows.length) : "—",
-                },
-                {
-                  icon: Clock,
-                  label: "Query Time",
-                  value:
-                    summary?.queryTimeMs != null ? `${summary.queryTimeMs} ms` : "—",
-                },
-                {
-                  icon: Server,
-                  label: "Server",
-                  value: summary?.serverName
-                    ? `${summary.serverName}${
-                        summary.serverAddress ? ` (${summary.serverAddress})` : ""
-                      }`
-                    : "—",
-                },
-              ].map(({ icon: Icon, label, value }) => (
-                <div
-                  key={label}
-                  className="flex items-center gap-2.5 rounded-lg border border-[var(--color-border)]/60 bg-[var(--color-muted)]/40 px-3 py-2.5"
-                >
-                  <Icon className="h-4 w-4 shrink-0 text-[var(--color-accent)]" />
-                  <span className="text-sm text-[var(--color-muted-foreground)]">{label}</span>
-                  <span className="ml-auto max-w-[150px] truncate text-right text-sm font-medium">
-                    {value}
-                  </span>
-                </div>
-              ))}
-            </CardContent>
-          </Card>
-
+        <div className="min-h-0 space-y-4 overflow-auto">
           {/* Tips */}
           <Card>
             <CardHeader>
