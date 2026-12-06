@@ -872,7 +872,7 @@ export function SettingsPage() {
                 {s.description}
               </p>
             </div>
-            <div className="min-h-0 flex-1 space-y-4 overflow-hidden">
+            <div className="min-h-0 flex-1 space-y-4 overflow-y-auto pr-1">
               {renderSectionBody(s.id)}
             </div>
           </section>

@@ -439,7 +439,7 @@ export function NicsPage() {
             </div>
           </CardHeader>
           <CardContent className="flex min-h-0 flex-1 flex-col gap-2 p-2">
-            <div className="min-h-0 flex-1 space-y-1 overflow-hidden">
+            <div className="min-h-0 flex-1 space-y-1 overflow-y-auto">
               {pagedNics.map((n) => {
                 const up = n.oper_status === "Up";
                 return (
