@@ -7,9 +7,12 @@ import {
   Zap,
 } from "lucide-react";
 import { HistoryFilter, customToTs } from "@/components/HistoryFilter";
+import { Pager } from "@/components/Pager";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { rpc, type HistoryRange, type PowerEvent, type PowerEventKind } from "@/lib/api";
 import { cn } from "@/lib/utils";
+
+const PAGE_SIZE = 8;
 
 const KIND_META: Record<
   PowerEventKind,
@@ -62,6 +65,7 @@ export function PowerPage() {
   const [uptimeSecs, setUptimeSecs] = useState(0);
   const [events, setEvents] = useState<PowerEvent[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [page, setPage] = useState(0);
 
   useEffect(() => {
     let alive = true;
@@ -88,6 +92,10 @@ export function PowerPage() {
     };
   }, [range, customStart, customEnd]);
 
+  useEffect(() => {
+    setPage(0);
+  }, [range, customStart, customEnd, filter]);
+
   const counts = useMemo(() => {
     const c: Record<PowerEventKind, number> = {
       boot: 0,
@@ -104,9 +112,16 @@ export function PowerPage() {
     [events, filter],
   );
 
+  const totalPages = Math.max(1, Math.ceil(visible.length / PAGE_SIZE));
+  const currentPage = Math.min(page, totalPages - 1);
+  const pagedEvents = visible.slice(
+    currentPage * PAGE_SIZE,
+    currentPage * PAGE_SIZE + PAGE_SIZE,
+  );
+
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-end justify-between gap-3">
+    <div className="flex h-[calc(100dvh-2.5rem)] min-h-0 flex-col gap-4 overflow-hidden">
+      <div className="flex shrink-0 flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-lg font-semibold">Power &amp; uptime</h1>
           <p className="text-sm text-[var(--color-muted-foreground)]">
@@ -119,9 +134,10 @@ export function PowerPage() {
         </div>
       </div>
 
-      {error && <p className="text-sm text-red-400">{error}</p>}
+      {error && <p className="shrink-0 text-sm text-red-400">{error}</p>}
 
       <HistoryFilter
+        className="shrink-0"
         value={range}
         onChange={setRange}
         customStart={customStart}
@@ -130,7 +146,7 @@ export function PowerPage() {
         onCustomEnd={setCustomEnd}
       />
 
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid shrink-0 gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {(Object.keys(KIND_META) as PowerEventKind[]).map((kind) => {
           const meta = KIND_META[kind];
           const Icon = meta.icon;
@@ -155,8 +171,8 @@ export function PowerPage() {
         })}
       </div>
 
-      <Card>
-        <CardHeader className="flex-row items-center justify-between gap-2 py-3">
+      <Card className="flex min-h-0 flex-1 flex-col">
+        <CardHeader className="flex-row shrink-0 items-center justify-between gap-2 py-3">
           <CardTitle className="text-sm font-medium">Event timeline</CardTitle>
           {filter !== "all" && (
             <button
@@ -168,45 +184,60 @@ export function PowerPage() {
             </button>
           )}
         </CardHeader>
-        <CardContent className="space-y-2 p-0 pb-2">
-          {visible.length === 0 ? (
-            <p className="px-4 py-6 text-sm text-[var(--color-muted-foreground)]">
-              No power events in this range.
-            </p>
-          ) : (
-            visible.map((ev, i) => {
-              const meta = KIND_META[ev.kind];
-              const Icon = meta.icon;
-              return (
-                <div
-                  key={`${ev.ts}-${ev.event_id}-${i}`}
-                  className="flex gap-3 border-b border-[var(--color-border)]/70 px-4 py-3 last:border-b-0"
-                >
-                  <div className="mt-0.5">
-                    <Icon className={cn("h-4 w-4", meta.accent)} aria-hidden />
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-medium", meta.badge)}>
-                        {meta.label}
-                      </span>
-                      <span className="text-xs text-[var(--color-muted-foreground)] tabular-nums">
-                        {formatTs(ev.ts)}
-                      </span>
-                      <span className="text-[11px] text-[var(--color-muted-foreground)]">
-                        ID {ev.event_id} · {ev.source}
-                      </span>
+        <CardContent className="flex min-h-0 flex-1 flex-col p-0 pb-2">
+          <div className="min-h-0 flex-1 overflow-hidden">
+            {visible.length === 0 ? (
+              <p className="px-4 py-6 text-sm text-[var(--color-muted-foreground)]">
+                No power events in this range.
+              </p>
+            ) : (
+              pagedEvents.map((ev, i) => {
+                const meta = KIND_META[ev.kind];
+                const Icon = meta.icon;
+                return (
+                  <div
+                    key={`${ev.ts}-${ev.event_id}-${i}`}
+                    className="flex gap-3 border-b border-[var(--color-border)]/70 px-4 py-3 last:border-b-0"
+                  >
+                    <div className="mt-0.5">
+                      <Icon className={cn("h-4 w-4", meta.accent)} aria-hidden />
                     </div>
-                    <p className="mt-1 text-sm text-[var(--color-foreground)]">{ev.message}</p>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span
+                          className={cn(
+                            "rounded-full px-2 py-0.5 text-[11px] font-medium",
+                            meta.badge,
+                          )}
+                        >
+                          {meta.label}
+                        </span>
+                        <span className="text-xs text-[var(--color-muted-foreground)] tabular-nums">
+                          {formatTs(ev.ts)}
+                        </span>
+                        <span className="text-[11px] text-[var(--color-muted-foreground)]">
+                          ID {ev.event_id} · {ev.source}
+                        </span>
+                      </div>
+                      <p className="mt-1 text-sm text-[var(--color-foreground)]">{ev.message}</p>
+                    </div>
                   </div>
-                </div>
-              );
-            })
-          )}
+                );
+              })
+            )}
+          </div>
+          <div className="shrink-0 border-t border-[var(--color-border)] px-4 pt-2">
+            <Pager
+              page={currentPage}
+              pageSize={PAGE_SIZE}
+              total={visible.length}
+              onPageChange={setPage}
+            />
+          </div>
         </CardContent>
       </Card>
 
-      <p className="text-[11px] text-[var(--color-muted-foreground)]">
+      <p className="shrink-0 text-[11px] text-[var(--color-muted-foreground)]">
         <Power className="mr-1 inline h-3 w-3" />
         Remote power-on is not available from the OS while the machine is off; this page records history only.
       </p>

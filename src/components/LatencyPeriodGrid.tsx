@@ -9,12 +9,14 @@ export function LatencyPeriodGrid({
   cells,
   unit = "ms",
   rowHeader = "Target",
+  scroll = true,
 }: {
   rows: string[];
   columns: PeriodColumn[];
   cells: Map<string, CellAgg>;
   unit?: string;
   rowHeader?: string;
+  scroll?: boolean;
 }) {
   const [sortKey, setSortKey] = useState<string | null>(null);
   const [sortDir, setSortDir] = useState<SortDir>("asc");
@@ -61,7 +63,12 @@ export function LatencyPeriodGrid({
   const max = values.length ? Math.max(...values) : 0;
 
   return (
-    <div className="overflow-auto rounded-md border border-[var(--color-border)]">
+    <div
+      className={cn(
+        "rounded-md border border-[var(--color-border)]",
+        scroll ? "overflow-auto" : "h-full overflow-hidden",
+      )}
+    >
       <table className="min-w-full border-collapse text-xs">
         <thead>
           <tr className="bg-[var(--color-muted)]/50">

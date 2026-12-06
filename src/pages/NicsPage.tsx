@@ -19,6 +19,7 @@ import {
 import ReactECharts from "echarts-for-react";
 import { HistoryFilter, customToTs } from "@/components/HistoryFilter";
 import { NicVendorLogo } from "@/components/NicVendorLogo";
+import { Pager } from "@/components/Pager";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -28,6 +29,7 @@ import { matchNicVendor } from "@/lib/nicVendor";
 import { cn, bytesToGb, formatSpeedMb, formatUsageGb } from "@/lib/utils";
 
 const LIVE_POINTS = 60;
+const ADAPTER_PAGE_SIZE = 4;
 const DOWNLOAD_COLOR = "#3d9cf0";
 const UPLOAD_COLOR = "#2dd4bf";
 
@@ -145,6 +147,7 @@ function UsageTile({
 export function NicsPage() {
   const [nics, setNics] = useState<NicInfo[]>([]);
   const [selected, setSelected] = useState<string>("");
+  const [adapterPage, setAdapterPage] = useState(0);
   const [typeFilter, setTypeFilter] = useState<string>("all");
   const [search, setSearch] = useState("");
   const [range, setRange] = useState<HistoryRange>("today");
@@ -180,6 +183,17 @@ export function NicsPage() {
           nicSecondaryLabel(n).toLowerCase().includes(q)),
     );
   }, [nics, typeFilter, search]);
+
+  const adapterTotalPages = Math.max(1, Math.ceil(filteredNics.length / ADAPTER_PAGE_SIZE));
+  const adapterCurrentPage = Math.min(adapterPage, adapterTotalPages - 1);
+  const pagedNics = filteredNics.slice(
+    adapterCurrentPage * ADAPTER_PAGE_SIZE,
+    adapterCurrentPage * ADAPTER_PAGE_SIZE + ADAPTER_PAGE_SIZE,
+  );
+
+  useEffect(() => {
+    setAdapterPage(0);
+  }, [typeFilter, search]);
 
   const activeCount = nics.filter((n) => n.oper_status === "Up").length;
 
@@ -386,9 +400,9 @@ export function NicsPage() {
   };
 
   return (
-    <div className="flex h-[calc(100vh-3rem)] min-h-[480px] flex-col gap-4">
+    <div className="flex h-[calc(100dvh-2.5rem)] min-h-0 flex-col gap-4 overflow-hidden">
       {actionMsg && (
-        <div className="rounded-md border border-[var(--color-border)] bg-[var(--color-muted)] px-3 py-2 text-sm">
+        <div className="shrink-0 rounded-md border border-[var(--color-border)] bg-[var(--color-muted)] px-3 py-2 text-sm">
           {actionMsg}
         </div>
       )}
@@ -424,54 +438,63 @@ export function NicsPage() {
               />
             </div>
           </CardHeader>
-          <CardContent className="min-h-0 flex-1 space-y-1 overflow-auto p-2">
-            {filteredNics.map((n) => {
-              const up = n.oper_status === "Up";
-              return (
-                <button
-                  key={n.id}
-                  type="button"
-                  onClick={() => setSelected(n.id)}
-                  onContextMenu={(e) => {
-                    e.preventDefault();
-                    setCtxMenu({ x: e.clientX, y: e.clientY, nic: n });
-                  }}
-                  className={cn(
-                    "flex w-full items-center gap-2 rounded-md border px-2.5 py-2 text-left text-sm transition-colors",
-                    selected === n.id
-                      ? "border-[var(--color-primary)] bg-[var(--color-muted)]"
-                      : "border-transparent hover:bg-[var(--color-muted)]/60",
-                  )}
-                >
-                  <span
+          <CardContent className="flex min-h-0 flex-1 flex-col gap-2 p-2">
+            <div className="min-h-0 flex-1 space-y-1 overflow-hidden">
+              {pagedNics.map((n) => {
+                const up = n.oper_status === "Up";
+                return (
+                  <button
+                    key={n.id}
+                    type="button"
+                    onClick={() => setSelected(n.id)}
+                    onContextMenu={(e) => {
+                      e.preventDefault();
+                      setCtxMenu({ x: e.clientX, y: e.clientY, nic: n });
+                    }}
                     className={cn(
-                      "h-2 w-2 shrink-0 rounded-full",
-                      up ? "bg-[var(--color-success)]" : "bg-[var(--color-destructive)]",
+                      "flex w-full items-center gap-2 rounded-md border px-2.5 py-2 text-left text-sm transition-colors",
+                      selected === n.id
+                        ? "border-[var(--color-primary)] bg-[var(--color-muted)]"
+                        : "border-transparent hover:bg-[var(--color-muted)]/60",
                     )}
-                    title={n.oper_status}
-                  />
-                  {matchNicVendor(n.name, n.description) ? (
-                    <NicVendorLogo
-                      vendor={matchNicVendor(n.name, n.description)!}
-                      className="h-6 w-6 shrink-0 object-contain"
+                  >
+                    <span
+                      className={cn(
+                        "h-2 w-2 shrink-0 rounded-full",
+                        up ? "bg-[var(--color-success)]" : "bg-[var(--color-destructive)]",
+                      )}
+                      title={n.oper_status}
                     />
-                  ) : (
-                    <NicTypeIcon mediaType={n.media_type} />
-                  )}
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate font-medium leading-tight">
-                      {nicPrimaryLabel(n)}
+                    {matchNicVendor(n.name, n.description) ? (
+                      <NicVendorLogo
+                        vendor={matchNicVendor(n.name, n.description)!}
+                        className="h-6 w-6 shrink-0 object-contain"
+                      />
+                    ) : (
+                      <NicTypeIcon mediaType={n.media_type} />
+                    )}
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate font-medium leading-tight">
+                        {nicPrimaryLabel(n)}
+                      </span>
+                      <span className="block truncate text-[11px] text-[var(--color-muted-foreground)]">
+                        {nicSecondaryLabel(n)}
+                      </span>
                     </span>
-                    <span className="block truncate text-[11px] text-[var(--color-muted-foreground)]">
-                      {nicSecondaryLabel(n)}
-                    </span>
-                  </span>
-                </button>
-              );
-            })}
-            {filteredNics.length === 0 && (
-              <p className="p-2 text-sm text-[var(--color-muted-foreground)]">No adapters</p>
-            )}
+                  </button>
+                );
+              })}
+              {filteredNics.length === 0 && (
+                <p className="p-2 text-sm text-[var(--color-muted-foreground)]">No adapters</p>
+              )}
+            </div>
+            <Pager
+              className="shrink-0"
+              page={adapterCurrentPage}
+              pageSize={ADAPTER_PAGE_SIZE}
+              total={filteredNics.length}
+              onPageChange={setAdapterPage}
+            />
           </CardContent>
           <div className="flex shrink-0 items-center justify-between gap-2 border-t border-[var(--color-border)] px-3 py-2 text-xs text-[var(--color-muted-foreground)]">
             <span>
@@ -569,15 +592,15 @@ export function NicsPage() {
                     <ConfigRow icon={Router} label="Gateway" values={nic.gateways} />
                     <ConfigRow icon={Shield} label="DNS" values={nic.dns_servers} />
                   </section>
-                  <section className="min-w-0 space-y-3 border-t border-[var(--color-border)] p-4 md:border-t-0 md:border-l">
-                    <div className="flex items-center justify-between">
+                  <section className="flex min-h-0 min-w-0 flex-col gap-3 border-t border-[var(--color-border)] p-4 md:border-t-0 md:border-l">
+                    <div className="flex shrink-0 items-center justify-between">
                       <h3 className="text-sm font-medium">Live traffic</h3>
                       <span className="flex items-center gap-1.5 text-xs text-[var(--color-success)]">
                         <span className="h-2 w-2 rounded-full bg-[var(--color-success)]" />
                         Live
                       </span>
                     </div>
-                    <div className="grid grid-cols-2 gap-3">
+                    <div className="grid shrink-0 grid-cols-2 gap-3">
                       <div>
                         <div className="flex items-center gap-1.5 text-xs text-[var(--color-muted-foreground)]">
                           <ArrowDown className="h-3.5 w-3.5" style={{ color: DOWNLOAD_COLOR }} />
@@ -597,7 +620,12 @@ export function NicsPage() {
                         </div>
                       </div>
                     </div>
-                    <ReactECharts option={liveOption} style={{ height: 140 }} />
+                    <div className="min-h-0 flex-1">
+                      <ReactECharts
+                        option={liveOption}
+                        style={{ height: "100%", width: "100%" }}
+                      />
+                    </div>
                   </section>
                 </CardContent>
                 <div className="flex shrink-0 items-center justify-between border-t border-[var(--color-border)] px-4 py-2.5 text-xs">
@@ -624,8 +652,8 @@ export function NicsPage() {
               labels={{ months: "Month" }}
             />
           </CardHeader>
-          <CardContent className="flex min-h-0 flex-1 flex-col gap-4 overflow-auto">
-            <div className="grid grid-cols-3 gap-3">
+          <CardContent className="flex min-h-0 flex-1 flex-col gap-4 overflow-hidden">
+            <div className="grid shrink-0 grid-cols-3 gap-3">
               <UsageTile icon={ArrowDown} label="Total download" value={formatUsageGb(totalDown)} />
               <UsageTile icon={ArrowUp} label="Total upload" value={formatUsageGb(totalUp)} />
               <UsageTile
@@ -634,14 +662,19 @@ export function NicsPage() {
                 value={peak.down + peak.up > 0 ? `${formatUsageGb(peak.down + peak.up)} at ${peak.label}` : "—"}
               />
             </div>
-            <div className="min-h-0 flex-1">
-              <div className="mb-1 text-xs text-[var(--color-muted-foreground)]">Bandwidth per period</div>
+            <div className="flex min-h-0 flex-1 flex-col">
+              <div className="mb-1 shrink-0 text-xs text-[var(--color-muted-foreground)]">Bandwidth per period</div>
               {usage.length === 0 ? (
                 <p className="py-10 text-center text-sm text-[var(--color-muted-foreground)]">
                   No usage samples yet
                 </p>
               ) : (
-                <ReactECharts option={usageOption} style={{ height: 280 }} />
+                <div className="min-h-0 flex-1">
+                  <ReactECharts
+                    option={usageOption}
+                    style={{ height: "100%", width: "100%" }}
+                  />
+                </div>
               )}
             </div>
           </CardContent>
