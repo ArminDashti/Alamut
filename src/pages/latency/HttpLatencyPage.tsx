@@ -215,7 +215,6 @@ export function HttpLatencyPage() {
           columns={columns}
           cells={cells}
           unit="ms"
-          scroll={false}
         />
       </div>
 
