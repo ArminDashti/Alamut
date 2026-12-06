@@ -1,8 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import {
-  ChevronLeft,
-  ChevronRight,
   CircuitBoard,
   Cpu,
   Gpu,
@@ -12,7 +10,6 @@ import {
   Server,
   type LucideIcon,
 } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { HwVendorLogo } from "@/components/HwVendorLogo";
 import { matchHwVendor } from "@/lib/hwVendor";
@@ -64,9 +61,6 @@ const ACCENT = {
     bar: "bg-teal-500",
   },
 } satisfies Record<string, Accent>;
-
-const CARDS_PER_ROW = 3;
-const MAX_PAGES = 3;
 
 function formatMhz(value: number | null | undefined): string {
   if (value == null || !Number.isFinite(value) || value <= 0) return "—";
@@ -125,7 +119,7 @@ function VendorLogo({ brand, model }: { brand: string; model: string }) {
   return (
     <HwVendorLogo
       vendor={matchHwVendor(brand, model)}
-      className="ml-auto h-10 w-auto max-w-[6rem] object-contain"
+      className="ml-auto h-7 w-auto max-w-[3.5rem] shrink-0 object-contain"
     />
   );
 }
@@ -147,29 +141,31 @@ function DetailCard({
 }) {
   return (
     <Card className="flex h-full min-h-0 flex-col">
-      <div className="flex shrink-0 items-center gap-2 px-4 pt-4">
-        <div className={cn("flex h-8 w-8 items-center justify-center rounded-lg", accent.icon)}>
-          <Icon className="h-4 w-4" aria-hidden />
+      <div className="flex shrink-0 items-center gap-2 px-3 pt-3">
+        <div className={cn("flex h-7 w-7 items-center justify-center rounded-lg", accent.icon)}>
+          <Icon className="h-3.5 w-3.5" aria-hidden />
         </div>
-        <h2 className="text-sm font-semibold">{title}</h2>
+        <h2 className="text-sm font-semibold leading-tight">{title}</h2>
         {logo}
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-2">
+      <div className="min-h-0 flex-1 overflow-y-auto px-3 py-1">
         {rows.map((row) => (
           <div
             key={row.label}
-            className="flex items-center justify-between gap-3 border-b border-[var(--color-border)]/70 py-2 text-sm last:border-b-0"
+            className="flex items-center justify-between gap-2 border-b border-[var(--color-border)]/70 py-1.5 text-[13px] leading-tight last:border-b-0"
           >
-            <span className="text-[var(--color-muted-foreground)]">{row.label}</span>
-            <span className="text-right font-medium">{row.value}</span>
+            <span className="shrink-0 whitespace-nowrap text-[var(--color-muted-foreground)]">
+              {row.label}
+            </span>
+            <span className="min-w-0 break-words text-right font-medium">{row.value}</span>
           </div>
         ))}
       </div>
       {action ? (
-        <div className="shrink-0 p-3 pt-1">
+        <div className="shrink-0 p-2 pt-1">
           <Link
             to={action.to}
-            className="flex h-9 items-center justify-center rounded-md border border-[var(--color-border)] bg-transparent text-sm font-medium text-[var(--color-primary)] transition-colors hover:bg-[var(--color-muted)]"
+            className="flex h-8 items-center justify-center rounded-md border border-[var(--color-border)] bg-transparent text-[13px] font-medium text-[var(--color-primary)] transition-colors hover:bg-[var(--color-muted)]"
           >
             {action.label}
           </Link>
@@ -187,7 +183,6 @@ export function InfoPage() {
   const [uptimeSecs, setUptimeSecs] = useState<number | null>(null);
   const [host, setHost] = useState("—");
   const [user, setUser] = useState("—");
-  const [page, setPage] = useState(0);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -302,10 +297,10 @@ export function InfoPage() {
             { label: "User", value: user },
             { label: "Uptime", value: formatUptime(uptimeSecs) },
             {
-              label: "CPU Utilization",
+              label: "CPU Load",
               value: cpuUtil != null ? formatPercent(cpuUtil, 0) : "—",
             },
-            { label: "CPU Temperature", value: cpuTemp },
+            { label: "CPU Temp", value: cpuTemp },
           ]}
         />
       ),
@@ -321,7 +316,7 @@ export function InfoPage() {
           logo={
             <HwVendorLogo
               vendor="microsoft"
-              className="ml-auto h-10 w-auto max-w-[6rem] object-contain"
+              className="ml-auto h-7 w-auto max-w-[3.5rem] shrink-0 object-contain"
             />
           }
           rows={[
@@ -346,8 +341,8 @@ export function InfoPage() {
             { label: "Brand", value: orDash(cpu?.brand) },
             { label: "Model", value: orDash(cpu?.model) },
             { label: "Base Clock", value: formatMhz(cpu?.base_speed_mhz) },
-            { label: "Physical Cores", value: countText(cpu?.physical_cores) },
-            { label: "Logical Processors", value: countText(cpu?.logical_processors) },
+            { label: "Cores", value: countText(cpu?.physical_cores) },
+            { label: "Threads", value: countText(cpu?.logical_processors) },
             {
               label: "Utilization",
               value: cpuUtil != null ? formatPercent(cpuUtil, 0) : "—",
@@ -383,10 +378,10 @@ export function InfoPage() {
             { label: "Form Factor", value: orDash(mem?.form_factor) },
             { label: "Modules", value: countText(mem?.modules) },
             {
-              label: "Capacity per Module",
+              label: "Per Module",
               value: mem?.module_size_bytes != null ? formatBytes(mem.module_size_bytes) : "—",
             },
-            { label: "Configured Speed", value: formatMemMhz(mem?.configured_speed_mhz) },
+            { label: "Speed", value: formatMemMhz(mem?.configured_speed_mhz) },
             { label: "Rated Speed", value: formatMemMhz(mem?.speed_mhz) },
           ]}
         />
@@ -433,7 +428,7 @@ export function InfoPage() {
                 },
                 { label: "Media Type", value: orDash(d.media_type) },
                 { label: "Firmware", value: orDash(d.firmware_revision) },
-                { label: "Serial Number", value: orDash(d.serial_number) },
+                { label: "Serial", value: orDash(d.serial_number) },
               ]}
             />
           ),
@@ -467,8 +462,8 @@ export function InfoPage() {
               logo={<VendorLogo brand={g.brand} model={g.model} />}
               rows={[
                 { label: "Adapter", value: brandModel(g.brand, g.model) },
-                { label: "Dedicated Memory", value: kind === "Dedicated" ? memText : "—" },
-                { label: "Shared Memory", value: kind === "Shared" ? memText : "—" },
+                { label: "Dedicated", value: kind === "Dedicated" ? memText : "—" },
+                { label: "Shared", value: kind === "Shared" ? memText : "—" },
                 {
                   label: "CUDA Cores",
                   value: g.cuda_cores != null ? g.cuda_cores.toLocaleString() : "—",
@@ -497,7 +492,7 @@ export function InfoPage() {
             { label: "Brand", value: orDash(mb?.brand) },
             { label: "Model", value: orDash(mb?.model) },
             { label: "RAM Slots", value: mb?.ram_slots != null ? String(mb.ram_slots) : "—" },
-            { label: "Total Memory", value: mem ? formatBytes(mem.size_bytes) : "—" },
+            { label: "Memory", value: mem ? formatBytes(mem.size_bytes) : "—" },
             { label: "Used Slots", value: countText(mem?.modules) },
           ]}
         />
@@ -507,81 +502,17 @@ export function InfoPage() {
     return next;
   }, [cpu, cpuTemp, cpuUtil, disks, gpus, gpuTemps, host, mb, mem, os, uptimeSecs, user]);
 
-  // Split the cards over at most three pages, balanced so no page is left with a
-  // single orphan card (7 cards → 3 / 2 / 2, 13 cards → 5 / 4 / 4).
-  const pages = useMemo(() => {
-    const total = cards.length;
-    const count = Math.min(MAX_PAGES, Math.max(1, Math.ceil(total / CARDS_PER_ROW)));
-    const base = Math.floor(total / count);
-    const remainder = total % count;
-    const out: (typeof cards)[] = [];
-    let offset = 0;
-    for (let i = 0; i < count; i += 1) {
-      const size = base + (i < remainder ? 1 : 0);
-      out.push(cards.slice(offset, offset + size));
-      offset += size;
-    }
-    return out;
-  }, [cards]);
-
-  const totalPages = pages.length;
-  const currentPage = Math.min(page, totalPages - 1);
-  const visible = pages[currentPage] ?? [];
-  const pageStart = pages
-    .slice(0, currentPage)
-    .reduce((sum, chunk) => sum + chunk.length, 0);
-  const multiRow = pages.some((chunk) => chunk.length > CARDS_PER_ROW);
-
   return (
     <div className="flex h-[calc(100dvh-2.5rem)] min-h-0 flex-col gap-4 overflow-hidden">
       {error ? <p className="shrink-0 text-sm text-red-400">{error}</p> : null}
 
-      <div
-        className={cn(
-          "grid min-h-0 flex-1 auto-rows-fr gap-4",
-          "grid-cols-1 sm:grid-cols-2 lg:grid-cols-3",
-          multiRow && "lg:grid-rows-2",
-        )}
-      >
-        {visible.map((card) => (
+      <div className="grid min-h-0 flex-1 auto-rows-fr grid-cols-2 gap-4 lg:grid-cols-4 lg:grid-rows-2">
+        {cards.map((card) => (
           <div key={card.key} className="min-h-0">
             {card.node}
           </div>
         ))}
       </div>
-
-      {totalPages > 1 ? (
-        <div className="flex shrink-0 flex-wrap items-center gap-3 text-xs text-[var(--color-muted-foreground)]">
-          <span className="tabular-nums">
-            {pageStart + 1}-{pageStart + visible.length} of {cards.length}
-          </span>
-          <div className="ml-auto flex items-center gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={currentPage === 0}
-              onClick={() => setPage(Math.max(0, currentPage - 1))}
-              className="gap-1"
-            >
-              <ChevronLeft className="h-4 w-4" />
-              Prev
-            </Button>
-            <span className="tabular-nums">
-              Page {currentPage + 1} of {totalPages}
-            </span>
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={currentPage >= totalPages - 1}
-              onClick={() => setPage(Math.min(totalPages - 1, currentPage + 1))}
-              className="gap-1"
-            >
-              Next
-              <ChevronRight className="h-4 w-4" />
-            </Button>
-          </div>
-        </div>
-      ) : null}
     </div>
   );
 }
