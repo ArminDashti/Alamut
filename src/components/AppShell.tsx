@@ -139,7 +139,7 @@ export function AppShell() {
             </div>
           </div>
         </div>
-        <nav className="flex flex-1 flex-col gap-1 p-2">
+        <nav className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto p-2">
           {NAV_BEFORE_SYSTEM.map((item) => (
             <NavItem key={item.to} {...item} end={item.to === "/"} />
           ))}
