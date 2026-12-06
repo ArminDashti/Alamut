@@ -1,57 +1,71 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { CircuitBoard, Cpu, Gpu, HardDrive, Monitor, MemoryStick, type LucideIcon } from "lucide-react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  CircuitBoard,
+  Cpu,
+  Gpu,
+  HardDrive,
+  Monitor,
+  MemoryStick,
+  Server,
+  type LucideIcon,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { HwVendorLogo } from "@/components/HwVendorLogo";
 import { matchHwVendor } from "@/lib/hwVendor";
 import {
   rpc,
+  type CpuSnapshot,
+  type EnvVar,
   type GpuInfo,
   type HardwareInventory,
+  type PowerEvent,
   type ThermalSnapshot,
 } from "@/lib/api";
-import { formatBytes } from "@/lib/systemMetrics";
+import { formatBytes, formatPercent } from "@/lib/systemMetrics";
 import { formatCelsius, pickGpuSensors } from "@/lib/thermal";
 import { cn } from "@/lib/utils";
 
 type Accent = {
   icon: string;
   bar: string;
-  button: string;
 };
 
 const ACCENT = {
   cpu: {
     icon: "bg-sky-500/15 text-sky-400",
     bar: "bg-sky-500",
-    button: "bg-sky-600 hover:bg-sky-500",
   },
   memory: {
     icon: "bg-violet-500/15 text-violet-400",
     bar: "bg-violet-500",
-    button: "bg-violet-600 hover:bg-violet-500",
   },
   storage: {
     icon: "bg-emerald-500/15 text-emerald-400",
     bar: "bg-emerald-500",
-    button: "bg-emerald-600 hover:bg-emerald-500",
   },
   gpu: {
     icon: "bg-blue-500/15 text-blue-400",
     bar: "bg-blue-500",
-    button: "bg-blue-600 hover:bg-blue-500",
   },
   board: {
     icon: "bg-amber-500/15 text-amber-400",
     bar: "bg-amber-500",
-    button: "bg-amber-600 hover:bg-amber-500",
   },
   os: {
     icon: "bg-rose-500/15 text-rose-400",
     bar: "bg-rose-500",
-    button: "bg-rose-600 hover:bg-rose-500",
+  },
+  system: {
+    icon: "bg-teal-500/15 text-teal-400",
+    bar: "bg-teal-500",
   },
 } satisfies Record<string, Accent>;
+
+const PAGE_SIZE = 6;
 
 function formatMhz(value: number | null | undefined): string {
   if (value == null || !Number.isFinite(value) || value <= 0) return "—";
@@ -62,6 +76,16 @@ function formatMhz(value: number | null | undefined): string {
 function formatMemMhz(value: number | null | undefined): string {
   if (value == null || !Number.isFinite(value) || value <= 0) return "—";
   return `${value} MHz`;
+}
+
+function formatUptime(secs: number | null | undefined): string {
+  if (secs == null || !Number.isFinite(secs) || secs < 0) return "—";
+  const d = Math.floor(secs / 86_400);
+  const h = Math.floor((secs % 86_400) / 3_600);
+  const m = Math.floor((secs % 3_600) / 60);
+  if (d > 0) return `${d}d ${h}h ${m}m`;
+  if (h > 0) return `${h}h ${m}m`;
+  return `${m}m`;
 }
 
 function brandModel(brand: string, model: string): string {
@@ -90,8 +114,19 @@ function gpuMemoryKind(gpu: GpuInfo): "Shared" | "Dedicated" {
   return "Dedicated";
 }
 
+function envLookup(vars: EnvVar[], name: string): string | null {
+  const found = vars.find((v) => v.name.toLowerCase() === name.toLowerCase());
+  const value = found?.value?.trim();
+  return value ? value : null;
+}
+
 function VendorLogo({ brand, model }: { brand: string; model: string }) {
-  return <HwVendorLogo vendor={matchHwVendor(brand, model)} className="ml-auto h-10 w-auto max-w-[6rem] object-contain" />;
+  return (
+    <HwVendorLogo
+      vendor={matchHwVendor(brand, model)}
+      className="ml-auto h-10 w-auto max-w-[6rem] object-contain"
+    />
+  );
 }
 
 function DetailCard({
@@ -110,19 +145,19 @@ function DetailCard({
   logo?: ReactNode;
 }) {
   return (
-    <Card className="flex h-full flex-col">
-      <div className="flex items-center gap-2 px-4 pt-4">
+    <Card className="flex h-full min-h-0 flex-col">
+      <div className="flex shrink-0 items-center gap-2 px-4 pt-4">
         <div className={cn("flex h-8 w-8 items-center justify-center rounded-lg", accent.icon)}>
           <Icon className="h-4 w-4" aria-hidden />
         </div>
         <h2 className="text-sm font-semibold">{title}</h2>
         {logo}
       </div>
-      <div className="flex-1 px-4 py-2">
+      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-2">
         {rows.map((row) => (
           <div
             key={row.label}
-            className="flex items-center justify-between gap-3 border-b border-[var(--color-border)]/70 py-2.5 text-sm last:border-b-0"
+            className="flex items-center justify-between gap-3 border-b border-[var(--color-border)]/70 py-2 text-sm last:border-b-0"
           >
             <span className="text-[var(--color-muted-foreground)]">{row.label}</span>
             <span className="text-right font-medium">{row.value}</span>
@@ -130,13 +165,10 @@ function DetailCard({
         ))}
       </div>
       {action ? (
-        <div className="p-3 pt-1">
+        <div className="shrink-0 p-3 pt-1">
           <Link
             to={action.to}
-            className={cn(
-              "flex h-9 items-center justify-center rounded-md text-sm font-medium text-white transition-colors",
-              accent.button,
-            )}
+            className="flex h-9 items-center justify-center rounded-md border border-[var(--color-border)] bg-transparent text-sm font-medium text-[var(--color-primary)] transition-colors hover:bg-[var(--color-muted)]"
           >
             {action.label}
           </Link>
@@ -150,6 +182,11 @@ export function InfoPage() {
   const [inv, setInv] = useState<HardwareInventory | null>(null);
   const [gpuTemps, setGpuTemps] = useState<{ label: string; value: string }[]>([]);
   const [cpuTemp, setCpuTemp] = useState("—");
+  const [cpuUtil, setCpuUtil] = useState<number | null>(null);
+  const [uptimeSecs, setUptimeSecs] = useState<number | null>(null);
+  const [host, setHost] = useState("—");
+  const [user, setUser] = useState("—");
+  const [page, setPage] = useState(0);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -165,7 +202,51 @@ export function InfoPage() {
       .catch((e) => {
         if (alive) setError(e instanceof Error ? e.message : String(e));
       });
-    const loadTemps = () => {
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    let alive = true;
+    Promise.allSettled([
+      rpc<{ type: "EnvVars"; data: EnvVar[] }>({
+        method: "ListEnvVars",
+        params: { scope: "user" },
+      }),
+      rpc<{ type: "EnvVars"; data: EnvVar[] }>({
+        method: "ListEnvVars",
+        params: { scope: "system" },
+      }),
+    ]).then((results) => {
+      if (!alive) return;
+      const vars = results.flatMap((r) => (r.status === "fulfilled" ? r.value.data : []));
+      setHost(envLookup(vars, "COMPUTERNAME") ?? "—");
+      setUser(envLookup(vars, "USERNAME") ?? "—");
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    let alive = true;
+    rpc<{ type: "PowerEvents"; data: { uptime_secs: number; events: PowerEvent[] } }>({
+      method: "GetPowerEvents",
+      params: { range: "today", start_ts: null, end_ts: null },
+    })
+      .then((r) => {
+        if (alive) setUptimeSecs(r.data.uptime_secs);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    let alive = true;
+    const loadLive = () => {
       rpc<{ type: "ThermalSnapshot"; data: ThermalSnapshot }>({
         method: "GetThermalSnapshot",
       })
@@ -183,9 +264,14 @@ export function InfoPage() {
         .catch(() => {
           if (alive) setGpuTemps([]);
         });
+      rpc<{ type: "CpuSnapshot"; data: CpuSnapshot }>({ method: "GetCpuSnapshot" })
+        .then((r) => {
+          if (alive) setCpuUtil(r.data.utilization);
+        })
+        .catch(() => {});
     };
-    loadTemps();
-    const id = setInterval(loadTemps, 2000);
+    loadLive();
+    const id = setInterval(loadLive, 2000);
     return () => {
       alive = false;
       clearInterval(id);
@@ -199,37 +285,72 @@ export function InfoPage() {
   const disks = inv?.disks ?? [];
   const gpus = inv?.gpus ?? [];
 
-  return (
-    <div className="space-y-4">
-      {error ? <p className="text-sm text-red-400">{error}</p> : null}
+  const cards = useMemo(() => {
+    const next: { key: string; node: ReactNode }[] = [];
+    const hostName = host && host !== "—" ? host : orDash(os?.name);
 
-      <div className="grid gap-4 lg:grid-cols-3">
+    next.push({
+      key: "system",
+      node: (
+        <DetailCard
+          icon={Server}
+          accent={ACCENT.system}
+          title="System"
+          rows={[
+            { label: "Host", value: hostName },
+            { label: "User", value: user },
+            { label: "Uptime", value: formatUptime(uptimeSecs) },
+            {
+              label: "CPU Utilization",
+              value: cpuUtil != null ? formatPercent(cpuUtil, 0) : "—",
+            },
+            { label: "CPU Temperature", value: cpuTemp },
+          ]}
+        />
+      ),
+    });
+
+    next.push({
+      key: "os",
+      node: (
         <DetailCard
           icon={Monitor}
           accent={ACCENT.os}
           title="Operating System"
           logo={
-            os && /windows/i.test(os.name) ? (
-              <HwVendorLogo vendor="microsoft" className="ml-auto h-10 w-auto max-w-[6rem] object-contain" />
-            ) : null
+            <HwVendorLogo
+              vendor="microsoft"
+              className="ml-auto h-10 w-auto max-w-[6rem] object-contain"
+            />
           }
           rows={[
             { label: "Name", value: orDash(os?.name) },
             { label: "Version", value: orDash(os?.version) },
-            { label: "Kernel", value: orDash(os?.kernel_version) },
+            { label: "Build", value: orDash(os?.kernel_version) },
             { label: "Architecture", value: orDash(os?.architecture) },
           ]}
         />
+      ),
+    });
+
+    next.push({
+      key: "cpu",
+      node: (
         <DetailCard
           icon={Cpu}
           accent={ACCENT.cpu}
           title="Processor"
           logo={<VendorLogo brand={cpu?.brand ?? ""} model={cpu?.model ?? ""} />}
           rows={[
-            { label: "Model", value: brandModel(cpu?.brand ?? "", cpu?.model ?? "") },
-            { label: "Base Speed", value: formatMhz(cpu?.base_speed_mhz) },
-            { label: "Cores", value: countText(cpu?.physical_cores) },
+            { label: "Brand", value: orDash(cpu?.brand) },
+            { label: "Model", value: orDash(cpu?.model) },
+            { label: "Base Clock", value: formatMhz(cpu?.base_speed_mhz) },
+            { label: "Physical Cores", value: countText(cpu?.physical_cores) },
             { label: "Logical Processors", value: countText(cpu?.logical_processors) },
+            {
+              label: "Utilization",
+              value: cpuUtil != null ? formatPercent(cpuUtil, 0) : "—",
+            },
             {
               label: "Temperature",
               value:
@@ -243,6 +364,12 @@ export function InfoPage() {
             },
           ]}
         />
+      ),
+    });
+
+    next.push({
+      key: "memory",
+      node: (
         <DetailCard
           icon={MemoryStick}
           accent={ACCENT.memory}
@@ -262,7 +389,13 @@ export function InfoPage() {
             { label: "Rated Speed", value: formatMemMhz(mem?.speed_mhz) },
           ]}
         />
-        {disks.length === 0 ? (
+      ),
+    });
+
+    if (disks.length === 0) {
+      next.push({
+        key: "storage-empty",
+        node: (
           <DetailCard
             icon={HardDrive}
             accent={ACCENT.storage}
@@ -272,10 +405,14 @@ export function InfoPage() {
               { label: "Capacity", value: "—" },
             ]}
           />
-        ) : (
-          disks.map((d, i) => (
+        ),
+      });
+    } else {
+      disks.forEach((d, i) => {
+        next.push({
+          key: `storage-${i}-${d.model}`,
+          node: (
             <DetailCard
-              key={`${d.kind}-${i}-${d.model}`}
               icon={HardDrive}
               accent={ACCENT.storage}
               title={disks.length > 1 ? `Storage ${i + 1}` : "Storage"}
@@ -286,64 +423,132 @@ export function InfoPage() {
               }}
               rows={[
                 { label: "Model", value: brandModel(d.brand, d.model) },
+                { label: "Type", value: d.kind.toUpperCase() },
                 { label: "Capacity", value: formatBytes(d.capacity_bytes) },
                 { label: "Interface", value: orDash(d.interface_type) },
+                {
+                  label: "Partitions",
+                  value: d.partitions != null ? String(d.partitions) : "—",
+                },
                 { label: "Media Type", value: orDash(d.media_type) },
-                { label: "Partitions", value: d.partitions != null ? String(d.partitions) : "—" },
                 { label: "Firmware", value: orDash(d.firmware_revision) },
                 { label: "Serial Number", value: orDash(d.serial_number) },
               ]}
             />
-          ))
-        )}
-        {gpus.length === 0 ? (
+          ),
+        });
+      });
+    }
+
+    if (gpus.length === 0) {
+      next.push({
+        key: "gpu-empty",
+        node: (
           <DetailCard
             icon={Gpu}
             accent={ACCENT.gpu}
             title="Graphics"
             rows={[{ label: "Adapter", value: "No GPU detected" }]}
           />
-        ) : (
-          gpus.map((g, i) => {
-            const kind = gpuMemoryKind(g);
-            const memText = g.memory_bytes != null ? formatBytes(g.memory_bytes) : "—";
-            return (
-              <DetailCard
-                key={`gpu-${i}-${g.model}`}
-                icon={Gpu}
-                accent={ACCENT.gpu}
-                title={gpus.length > 1 ? `Graphics ${i + 1}` : "Graphics"}
-                logo={<VendorLogo brand={g.brand} model={g.model} />}
-                rows={[
-                  { label: "Adapter", value: brandModel(g.brand, g.model) },
-                  { label: "Dedicated Memory", value: kind === "Dedicated" ? memText : "—" },
-                  { label: "Shared Memory", value: kind === "Shared" ? memText : "—" },
-                  {
-                    label: "CUDA Cores",
-                    value: g.cuda_cores != null ? g.cuda_cores.toLocaleString() : "—",
-                  },
-                  {
-                    label: "Tensor Cores",
-                    value: g.tensor_cores != null ? g.tensor_cores.toLocaleString() : "—",
-                  },
-                  { label: "Temperature", value: gpuTemps[i]?.value ?? "—" },
-                ]}
-              />
-            );
-          })
-        )}
+        ),
+      });
+    } else {
+      gpus.forEach((g, i) => {
+        const kind = gpuMemoryKind(g);
+        const memText = g.memory_bytes != null ? formatBytes(g.memory_bytes) : "—";
+        next.push({
+          key: `gpu-${i}-${g.model}`,
+          node: (
+            <DetailCard
+              icon={Gpu}
+              accent={ACCENT.gpu}
+              title={gpus.length > 1 ? `Graphics ${i + 1}` : "Graphics"}
+              logo={<VendorLogo brand={g.brand} model={g.model} />}
+              rows={[
+                { label: "Adapter", value: brandModel(g.brand, g.model) },
+                { label: "Dedicated Memory", value: kind === "Dedicated" ? memText : "—" },
+                { label: "Shared Memory", value: kind === "Shared" ? memText : "—" },
+                {
+                  label: "CUDA Cores",
+                  value: g.cuda_cores != null ? g.cuda_cores.toLocaleString() : "—",
+                },
+                {
+                  label: "Tensor Cores",
+                  value: g.tensor_cores != null ? g.tensor_cores.toLocaleString() : "—",
+                },
+                { label: "Temperature", value: gpuTemps[i]?.value ?? "—" },
+              ]}
+            />
+          ),
+        });
+      });
+    }
+
+    next.push({
+      key: "motherboard",
+      node: (
         <DetailCard
           icon={CircuitBoard}
           accent={ACCENT.board}
           title="Motherboard"
           logo={<VendorLogo brand={mb?.brand ?? ""} model={mb?.model ?? ""} />}
           rows={[
-            { label: "Manufacturer", value: orDash(mb?.brand) },
+            { label: "Brand", value: orDash(mb?.brand) },
             { label: "Model", value: orDash(mb?.model) },
             { label: "RAM Slots", value: mb?.ram_slots != null ? String(mb.ram_slots) : "—" },
+            { label: "Total Memory", value: mem ? formatBytes(mem.size_bytes) : "—" },
+            { label: "Used Slots", value: countText(mem?.modules) },
           ]}
         />
+      ),
+    });
+
+    return next;
+  }, [cpu, cpuTemp, cpuUtil, disks, gpus, gpuTemps, host, mb, mem, os, uptimeSecs, user]);
+
+  const totalPages = Math.max(1, Math.ceil(cards.length / PAGE_SIZE));
+  const currentPage = Math.min(page, totalPages - 1);
+  const visible = cards.slice(currentPage * PAGE_SIZE, currentPage * PAGE_SIZE + PAGE_SIZE);
+
+  return (
+    <div className="flex h-[calc(100dvh-2.5rem)] min-h-0 flex-col gap-4 overflow-hidden">
+      {error ? <p className="shrink-0 text-sm text-red-400">{error}</p> : null}
+
+      <div className="grid min-h-0 flex-1 auto-rows-fr gap-4 lg:grid-cols-3">
+        {visible.map((card) => (
+          <div key={card.key} className="min-h-0">
+            {card.node}
+          </div>
+        ))}
       </div>
+
+      {totalPages > 1 ? (
+        <div className="flex shrink-0 items-center justify-end gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={currentPage === 0}
+            onClick={() => setPage((p) => Math.max(0, p - 1))}
+            className="gap-1"
+          >
+            <ChevronLeft className="h-4 w-4" />
+            Prev
+          </Button>
+          <span className="text-xs text-[var(--color-muted-foreground)]">
+            Page {currentPage + 1} of {totalPages}
+          </span>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={currentPage >= totalPages - 1}
+            onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))}
+            className="gap-1"
+          >
+            Next
+            <ChevronRight className="h-4 w-4" />
+          </Button>
+        </div>
+      ) : null}
     </div>
   );
 }

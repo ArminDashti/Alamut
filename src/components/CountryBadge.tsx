@@ -18,10 +18,17 @@ export function CountryBadge({ country, className, empty = "—" }: Props) {
   return (
     <span className={cn("inline-flex items-center gap-1.5 text-sm", className)}>
       {cc && (
-        <span
-          className={cn("fi", `fi-${cc}`, "shrink-0 text-[11px]")}
+        <img
+          src={`https://flagcdn.com/w40/${cc}.png`}
+          srcSet={`https://flagcdn.com/w80/${cc}.png 2x`}
+          className="h-3.5 w-5 shrink-0 rounded-[2px] object-cover"
+          loading="lazy"
+          decoding="async"
+          alt=""
           title={name}
-          aria-hidden
+          onError={(e) => {
+            e.currentTarget.style.display = "none";
+          }}
         />
       )}
       <span>{name}</span>

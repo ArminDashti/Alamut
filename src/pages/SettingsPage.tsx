@@ -9,6 +9,7 @@ import {
   SlidersHorizontal,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Pager } from "@/components/Pager";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import {
@@ -96,6 +97,8 @@ const THEMES: { id: AppTheme; label: string; swatch: [string, string, string] }[
   { id: "dracula", label: "Dracula", swatch: ["#282a36", "#bd93f9", "#21222c"] },
   { id: "tokyo-night", label: "Tokyo Night", swatch: ["#1a1b26", "#7aa2f7", "#24283b"] },
 ];
+
+const SECTION_PAGE_SIZE = 2;
 
 const SECTION_KEYS: Record<Exclude<SectionId, "about">, (keyof AppSettings)[]> = {
   general: ["start_ui_with_windows"],
@@ -323,7 +326,7 @@ function OpenDataDirButton() {
 }
 
 export function SettingsPage() {
-  const [section, setSection] = useState<SectionId>("general");
+  const [page, setPage] = useState(0);
   const [saved, setSaved] = useState<AppSettings | null>(null);
   const [draft, setDraft] = useState<AppSettings | null>(null);
   const [nics, setNics] = useState<NicInfo[]>([]);
@@ -436,464 +439,477 @@ export function SettingsPage() {
     );
   }
 
-  const active = SECTIONS.find((s) => s.id === section) ?? SECTIONS[0]!;
+  const totalPages = Math.max(1, Math.ceil(SECTIONS.length / SECTION_PAGE_SIZE));
+  const currentPage = Math.min(page, totalPages - 1);
+  const pageSections = SECTIONS.slice(
+    currentPage * SECTION_PAGE_SIZE,
+    currentPage * SECTION_PAGE_SIZE + SECTION_PAGE_SIZE,
+  );
   const pendingCount = dirtyKeys.length;
 
-  return (
-    <div className="flex h-[min(80vh,740px)] min-h-[520px] gap-6">
-      <nav className="apple-sidebar flex w-48 shrink-0 flex-col rounded-xl p-1.5">
-        <div className="px-3 pb-2 pt-1 text-[11px] font-semibold uppercase tracking-wide text-[var(--color-muted-foreground)]">
-          Settings
-        </div>
-        <div className="flex flex-col gap-0.5">
-          {SECTIONS.map(({ id, label, icon: Icon }) => (
-            <button
-              key={id}
-              type="button"
-              onClick={() => setSection(id)}
-              className={cn(
-                "apple-nav-item flex items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm text-[var(--color-muted-foreground)]",
-                section === id && "is-active font-medium text-[var(--color-foreground)]",
-              )}
-            >
-              <Icon className="h-4 w-4 shrink-0" />
-              <span className="flex-1 truncate">{label}</span>
-              {sectionDirty(id) && (
-                <span
-                  className="h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--color-primary)]"
-                  aria-label="Unsaved changes"
+  const renderSectionBody = (id: SectionId) => {
+    switch (id) {
+      case "general":
+        return (
+          <>
+            <Group title="Startup">
+              <Row
+                label="Start UI with Windows"
+                description="Collection runs in the alamut-api service regardless. This flag remembers whether the desktop dashboard should open at sign-in."
+              >
+                <Switch
+                  checked={draft.start_ui_with_windows}
+                  onCheckedChange={(checked) =>
+                    patch({ start_ui_with_windows: checked })
+                  }
+                  aria-label="Start UI with Windows"
                 />
-              )}
-            </button>
-          ))}
-        </div>
-        <div className="mt-auto px-3 py-2 text-[11px] leading-relaxed text-[var(--color-muted-foreground)]">
-          Changes apply when you save. Esc closes.
-        </div>
-      </nav>
+              </Row>
+            </Group>
+            <Group title="Capture">
+              <Row
+                label="Capture mode"
+                description="Per-process TCP throughput from Windows ESTATS, attributed to app and remote IP."
+              >
+                <span className="rounded-full bg-[var(--color-muted)] px-3 py-1 text-xs font-medium">
+                  Process · TCP ESTATS
+                </span>
+              </Row>
+            </Group>
+          </>
+        );
 
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex items-start justify-between gap-4 pb-4">
-          <div className="min-w-0">
-            <h2 className="text-lg font-semibold tracking-tight">{active.title}</h2>
-            <p className="mt-1 text-sm text-[var(--color-muted-foreground)]">
-              {active.description}
-            </p>
-          </div>
-          {dirty && (
-            <span className="shrink-0 rounded-full bg-[var(--color-muted)] px-3 py-1 text-xs font-medium text-[var(--color-muted-foreground)]">
-              {pendingCount} unsaved {pendingCount === 1 ? "change" : "changes"}
-            </span>
-          )}
-        </header>
+      case "appearance":
+        return (
+          <Group title="Theme">
+            <div className="grid gap-3 p-3 sm:grid-cols-2 xl:grid-cols-3">
+              {THEMES.map((theme) => {
+                const activeTheme = draft.theme === theme.id;
+                return (
+                  <button
+                    key={theme.id}
+                    type="button"
+                    onClick={() => void chooseTheme(theme.id)}
+                    aria-pressed={activeTheme}
+                    className={cn(
+                      "apple-press rounded-xl border p-3 text-left",
+                      activeTheme
+                        ? "border-[var(--color-primary)] bg-[var(--color-muted)] ring-1 ring-[var(--color-primary)]"
+                        : "border-[var(--color-border)] hover:bg-[var(--color-muted)]/50",
+                    )}
+                  >
+                    <div
+                      className="mb-3 flex h-14 items-end gap-1.5 rounded-lg border border-[var(--color-border)] p-2"
+                      style={{ backgroundColor: theme.swatch[2] }}
+                    >
+                      <span
+                        className="h-6 w-6 rounded-full border border-black/10"
+                        style={{ backgroundColor: theme.swatch[1] }}
+                      />
+                      <span
+                        className="h-full flex-1 rounded-md opacity-80"
+                        style={{ backgroundColor: theme.swatch[0] }}
+                      />
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-sm font-medium">{theme.label}</span>
+                      {activeTheme && (
+                        <span className="text-[11px] font-medium text-[var(--color-primary)]">
+                          Active
+                        </span>
+                      )}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </Group>
+        );
 
-        <div
-          key={section}
-          className="apple-panel apple-scroll min-h-0 flex-1 space-y-6 overflow-y-auto pr-1"
-        >
-          {section === "general" && (
-            <>
-              <Group title="Startup">
-                <Row
-                  label="Start UI with Windows"
-                  description="Collection runs in the alamut-api service regardless. This flag remembers whether the desktop dashboard should open at sign-in."
+      case "collection":
+        return (
+          <>
+            <Group title="Polling">
+              <Row label="Ping interval" description="ICMP probes to each ping target.">
+                <NumberField
+                  value={draft.ping_interval_secs}
+                  onChange={(v) => patch({ ping_interval_secs: v })}
+                  min={2}
+                  max={3600}
+                  suffix="sec"
+                />
+              </Row>
+              <Row label="HTTP interval" description="Latency checks to each HTTP target.">
+                <NumberField
+                  value={draft.http_interval_secs}
+                  onChange={(v) => patch({ http_interval_secs: v })}
+                  min={5}
+                  max={3600}
+                  suffix="sec"
+                />
+              </Row>
+              <Row label="Bandwidth sample" description="How often adapter counters are read.">
+                <NumberField
+                  value={draft.bandwidth_interval_ms}
+                  onChange={(v) => patch({ bandwidth_interval_ms: v })}
+                  min={250}
+                  max={60_000}
+                  step={250}
+                  suffix="ms"
+                />
+              </Row>
+              <Row
+                label="Live system refresh"
+                description="CPU, memory, disk, and temperature snapshots on screen."
+              >
+                <NumberField
+                  value={draft.system_interval_ms}
+                  onChange={(v) => patch({ system_interval_ms: v })}
+                  min={500}
+                  max={60_000}
+                  step={500}
+                  suffix="ms"
+                />
+              </Row>
+              <Row
+                label="History write interval"
+                description="How often system metrics are persisted to SQLite."
+              >
+                <NumberField
+                  value={draft.system_persist_interval_ms}
+                  onChange={(v) => patch({ system_persist_interval_ms: v })}
+                  min={1000}
+                  max={300_000}
+                  step={1000}
+                  suffix="ms"
+                />
+              </Row>
+            </Group>
+
+            <Group title="Ping targets" hint="Hosts or IPs probed for ICMP latency.">
+              <ListEditor
+                label="Hosts"
+                placeholder="8.8.8.8"
+                values={draft.ping_targets}
+                onChange={(ping_targets) => patch({ ping_targets })}
+              />
+            </Group>
+
+            <Group title="HTTP targets" hint="URLs checked for DNS, connect, TLS, and TTFB timings.">
+              <ListEditor
+                label="URLs"
+                placeholder="https://example.com/health"
+                values={draft.http_targets}
+                onChange={(http_targets) => patch({ http_targets })}
+              />
+            </Group>
+          </>
+        );
+
+      case "strip":
+        return (
+          <>
+            <Group
+              title="Position"
+              hint="Prefers the gap between Widgets and Start; otherwise docks near the tray."
+            >
+              <Row label="Network interface">
+                <select
+                  className="apple-select w-56"
+                  value={draft.default_nic_id ?? ""}
+                  onChange={(e) => patch({ default_nic_id: e.target.value || null })}
                 >
-                  <Switch
-                    checked={draft.start_ui_with_windows}
-                    onCheckedChange={(checked) =>
-                      patch({ start_ui_with_windows: checked })
-                    }
-                    aria-label="Start UI with Windows"
-                  />
-                </Row>
-              </Group>
-              <Group title="Capture">
-                <Row
-                  label="Capture mode"
-                  description="Per-process TCP throughput from Windows ESTATS, attributed to app and remote IP."
-                >
-                  <span className="rounded-full bg-[var(--color-muted)] px-3 py-1 text-xs font-medium">
-                    Process · TCP ESTATS
-                  </span>
-                </Row>
-              </Group>
-            </>
-          )}
-
-          {section === "appearance" && (
-            <Group title="Theme">
-              <div className="grid gap-3 p-3 sm:grid-cols-2 lg:grid-cols-3">
-                {THEMES.map((theme) => {
-                  const activeTheme = draft.theme === theme.id;
-                  return (
+                  <option value="">All interfaces</option>
+                  {nics.map((nic) => (
+                    <option key={nic.id} value={nic.id}>
+                      {nic.name}
+                      {nic.oper_status !== "Up" ? ` (${nic.oper_status})` : ""}
+                    </option>
+                  ))}
+                </select>
+              </Row>
+              <Row label="Slot" description="Anchor for the strip on the taskbar.">
+                <div className="inline-flex items-center gap-1 rounded-full bg-[var(--color-muted)]/60 p-1">
+                  {(
+                    [
+                      ["widgets_start", "Weather / Start"],
+                      ["near_tray", "Near tray"],
+                    ] as const
+                  ).map(([value, label]) => (
                     <button
-                      key={theme.id}
+                      key={value}
                       type="button"
-                      onClick={() => void chooseTheme(theme.id)}
-                      aria-pressed={activeTheme}
+                      onClick={() => patch({ strip_slot: value })}
                       className={cn(
-                        "apple-press rounded-xl border p-3 text-left",
-                        activeTheme
-                          ? "border-[var(--color-primary)] bg-[var(--color-muted)] ring-1 ring-[var(--color-primary)]"
-                          : "border-[var(--color-border)] hover:bg-[var(--color-muted)]/50",
+                        "rounded-full px-3 py-1 text-xs font-medium transition-colors",
+                        draft.strip_slot === value
+                          ? "bg-[var(--color-primary)] text-[var(--color-primary-foreground)]"
+                          : "text-[var(--color-muted-foreground)] hover:text-[var(--color-foreground)]",
                       )}
                     >
-                      <div
-                        className="mb-3 flex h-14 items-end gap-1.5 rounded-lg border border-[var(--color-border)] p-2"
-                        style={{ backgroundColor: theme.swatch[2] }}
-                      >
-                        <span
-                          className="h-6 w-6 rounded-full border border-black/10"
-                          style={{ backgroundColor: theme.swatch[1] }}
-                        />
-                        <span
-                          className="h-full flex-1 rounded-md opacity-80"
-                          style={{ backgroundColor: theme.swatch[0] }}
-                        />
-                      </div>
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-sm font-medium">{theme.label}</span>
-                        {activeTheme && (
-                          <span className="text-[11px] font-medium text-[var(--color-primary)]">
-                            Active
-                          </span>
-                        )}
-                      </div>
+                      {label}
                     </button>
-                  );
-                })}
+                  ))}
+                </div>
+              </Row>
+            </Group>
+
+            <Group title="Geometry">
+              <Row label="Horizontal offset">
+                <NumberField
+                  value={draft.strip_offset_px}
+                  onChange={(v) => patch({ strip_offset_px: v })}
+                  min={-40}
+                  max={200}
+                  step={2}
+                  suffix="px"
+                />
+              </Row>
+              <Row label="Width">
+                <NumberField
+                  value={draft.strip_width_px}
+                  onChange={(v) => patch({ strip_width_px: v })}
+                  min={80}
+                  max={200}
+                  step={4}
+                  suffix="px"
+                />
+              </Row>
+              <Row label="Font size">
+                <NumberField
+                  value={draft.strip_font_px}
+                  onChange={(v) => patch({ strip_font_px: v })}
+                  min={8}
+                  max={14}
+                  suffix="px"
+                />
+              </Row>
+            </Group>
+          </>
+        );
+
+      case "filters":
+        return (
+          <>
+            <Group title="Traffic filters">
+              <Row
+                label="Ignore private IPs"
+                description="Hide RFC 1918 and link-local peers from IP / Host stats."
+              >
+                <Switch
+                  checked={draft.ignore_private_ips}
+                  onCheckedChange={(checked) => patch({ ignore_private_ips: checked })}
+                  aria-label="Ignore private IPs"
+                />
+              </Row>
+            </Group>
+
+            <Group title="Ignore lists" hint="Hidden from Apps and IP / Host stats, still captured.">
+              <ListEditor
+                label="Applications"
+                placeholder="chrome.exe"
+                values={draft.ignored_apps}
+                onChange={(ignored_apps) => patch({ ignored_apps })}
+              />
+              <ListEditor
+                label="IP addresses"
+                placeholder="1.1.1.1"
+                values={draft.ignored_ips}
+                onChange={(ignored_ips) => patch({ ignored_ips })}
+              />
+              <ListEditor
+                label="Hosts and URLs"
+                placeholder="cdn.example.com"
+                values={draft.ignored_urls}
+                onChange={(ignored_urls) => patch({ ignored_urls })}
+              />
+            </Group>
+          </>
+        );
+
+      case "data":
+        return (
+          <>
+            <Group
+              title="Network history"
+              hint="Raw bandwidth and latency samples; older rows roll into hourly aggregates."
+            >
+              <Row label="Keep raw samples">
+                <NumberField
+                  value={draft.retention_raw_days}
+                  onChange={(v) => patch({ retention_raw_days: v })}
+                  min={1}
+                  max={3650}
+                  suffix="days"
+                />
+              </Row>
+            </Group>
+
+            <Group title="System history">
+              <Row label="Keep raw samples">
+                <NumberField
+                  value={draft.system_raw_retention_days}
+                  onChange={(v) => patch({ system_raw_retention_days: v })}
+                  min={1}
+                  max={3650}
+                  suffix="days"
+                />
+              </Row>
+              <Row label="Keep hourly rollups" description="Minute-resolution history for 7D and 30D charts.">
+                <NumberField
+                  value={draft.system_hourly_retention_days}
+                  onChange={(v) => patch({ system_hourly_retention_days: v })}
+                  min={1}
+                  max={3650}
+                  suffix="days"
+                />
+              </Row>
+            </Group>
+
+            <Group title="Speed test">
+              <Row label="CLI path" description="Optional path to a standalone speedtest executable.">
+                <Input
+                  className="w-72"
+                  placeholder="Use the bundled binary"
+                  value={draft.speedtest_cli_path ?? ""}
+                  onChange={(e) => patch({ speedtest_cli_path: e.target.value || null })}
+                />
+              </Row>
+            </Group>
+
+            <Group title="Storage location" hint="All history, settings, and logs live here.">
+              <div className="apple-row items-start">
+                <div className="min-w-0">
+                  <div className="text-sm font-medium">Data directory</div>
+                  <div className="mt-1 break-all font-mono text-xs text-[var(--color-muted-foreground)]">
+                    {dataDir || "—"}
+                  </div>
+                </div>
+                <div className="flex shrink-0 gap-2">
+                  <Button type="button" variant="outline" size="sm" onClick={() => void copyDataDir()}>
+                    Copy path
+                  </Button>
+                  <OpenDataDirButton />
+                </div>
               </div>
             </Group>
-          )}
+          </>
+        );
 
-          {section === "collection" && (
-            <>
-              <Group title="Polling">
-                <Row label="Ping interval" description="ICMP probes to each ping target.">
-                  <NumberField
-                    value={draft.ping_interval_secs}
-                    onChange={(v) => patch({ ping_interval_secs: v })}
-                    min={2}
-                    max={3600}
-                    suffix="sec"
-                  />
-                </Row>
-                <Row label="HTTP interval" description="Latency checks to each HTTP target.">
-                  <NumberField
-                    value={draft.http_interval_secs}
-                    onChange={(v) => patch({ http_interval_secs: v })}
-                    min={5}
-                    max={3600}
-                    suffix="sec"
-                  />
-                </Row>
-                <Row label="Bandwidth sample" description="How often adapter counters are read.">
-                  <NumberField
-                    value={draft.bandwidth_interval_ms}
-                    onChange={(v) => patch({ bandwidth_interval_ms: v })}
-                    min={250}
-                    max={60_000}
-                    step={250}
-                    suffix="ms"
-                  />
-                </Row>
-                <Row
-                  label="Live system refresh"
-                  description="CPU, memory, disk, and temperature snapshots on screen."
+      case "about":
+        return (
+          <>
+            <Group title="Alamut">
+              <div className="apple-row-block space-y-1.5">
+                <p className="text-base font-semibold tracking-tight">
+                  Local network and system monitor for Windows
+                </p>
+                <p className="text-sm leading-relaxed text-[var(--color-muted-foreground)]">
+                  Bandwidth, latency, application traffic, CPU, memory, disks, power events, and
+                  thermal sensors, stored in a local SQLite database and served from 127.0.0.1.
+                </p>
+              </div>
+              <Row label="License">
+                <span className="text-sm text-[var(--color-muted-foreground)]">MIT</span>
+              </Row>
+              <Row label="Source">
+                <a
+                  className="text-sm text-[var(--color-primary)] underline-offset-2 hover:underline"
+                  href="https://github.com/armindashti/alamut"
+                  target="_blank"
+                  rel="noreferrer"
                 >
-                  <NumberField
-                    value={draft.system_interval_ms}
-                    onChange={(v) => patch({ system_interval_ms: v })}
-                    min={500}
-                    max={60_000}
-                    step={500}
-                    suffix="ms"
-                  />
-                </Row>
-                <Row
-                  label="History write interval"
-                  description="How often system metrics are persisted to SQLite."
-                >
-                  <NumberField
-                    value={draft.system_persist_interval_ms}
-                    onChange={(v) => patch({ system_persist_interval_ms: v })}
-                    min={1000}
-                    max={300_000}
-                    step={1000}
-                    suffix="ms"
-                  />
-                </Row>
-              </Group>
+                  github.com/armindashti/alamut
+                </a>
+              </Row>
+            </Group>
+            <Group title="Author">
+              <div className="apple-row-block space-y-1">
+                <p className="text-sm font-medium">Armin Dashti</p>
+                <p className="text-xs text-[var(--color-muted-foreground)]">
+                  Software engineer · Network monitoring and systems tooling
+                </p>
+              </div>
+            </Group>
+          </>
+        );
 
-              <Group title="Ping targets" hint="Hosts or IPs probed for ICMP latency.">
-                <ListEditor
-                  label="Hosts"
-                  placeholder="8.8.8.8"
-                  values={draft.ping_targets}
-                  onChange={(ping_targets) => patch({ ping_targets })}
-                />
-              </Group>
+      default:
+        return null;
+    }
+  };
 
-              <Group title="HTTP targets" hint="URLs checked for DNS, connect, TLS, and TTFB timings.">
-                <ListEditor
-                  label="URLs"
-                  placeholder="https://example.com/health"
-                  values={draft.http_targets}
-                  onChange={(http_targets) => patch({ http_targets })}
-                />
-              </Group>
-            </>
-          )}
-
-          {section === "strip" && (
-            <>
-              <Group
-                title="Position"
-                hint="Prefers the gap between Widgets and Start; otherwise docks near the tray."
-              >
-                <Row label="Network interface">
-                  <select
-                    className="apple-select w-56"
-                    value={draft.default_nic_id ?? ""}
-                    onChange={(e) => patch({ default_nic_id: e.target.value || null })}
-                  >
-                    <option value="">All interfaces</option>
-                    {nics.map((nic) => (
-                      <option key={nic.id} value={nic.id}>
-                        {nic.name}
-                        {nic.oper_status !== "Up" ? ` (${nic.oper_status})` : ""}
-                      </option>
-                    ))}
-                  </select>
-                </Row>
-                <Row label="Slot" description="Anchor for the strip on the taskbar.">
-                  <div className="inline-flex items-center gap-1 rounded-full bg-[var(--color-muted)]/60 p-1">
-                    {(
-                      [
-                        ["widgets_start", "Weather / Start"],
-                        ["near_tray", "Near tray"],
-                      ] as const
-                    ).map(([value, label]) => (
-                      <button
-                        key={value}
-                        type="button"
-                        onClick={() => patch({ strip_slot: value })}
-                        className={cn(
-                          "rounded-full px-3 py-1 text-xs font-medium transition-colors",
-                          draft.strip_slot === value
-                            ? "bg-[var(--color-primary)] text-[var(--color-primary-foreground)]"
-                            : "text-[var(--color-muted-foreground)] hover:text-[var(--color-foreground)]",
-                        )}
-                      >
-                        {label}
-                      </button>
-                    ))}
-                  </div>
-                </Row>
-              </Group>
-
-              <Group title="Geometry">
-                <Row label="Horizontal offset">
-                  <NumberField
-                    value={draft.strip_offset_px}
-                    onChange={(v) => patch({ strip_offset_px: v })}
-                    min={-40}
-                    max={200}
-                    step={2}
-                    suffix="px"
-                  />
-                </Row>
-                <Row label="Width">
-                  <NumberField
-                    value={draft.strip_width_px}
-                    onChange={(v) => patch({ strip_width_px: v })}
-                    min={80}
-                    max={200}
-                    step={4}
-                    suffix="px"
-                  />
-                </Row>
-                <Row label="Font size">
-                  <NumberField
-                    value={draft.strip_font_px}
-                    onChange={(v) => patch({ strip_font_px: v })}
-                    min={8}
-                    max={14}
-                    suffix="px"
-                  />
-                </Row>
-              </Group>
-            </>
-          )}
-
-          {section === "filters" && (
-            <>
-              <Group title="Traffic filters">
-                <Row
-                  label="Ignore private IPs"
-                  description="Hide RFC 1918 and link-local peers from IP / Host stats."
-                >
-                  <Switch
-                    checked={draft.ignore_private_ips}
-                    onCheckedChange={(checked) => patch({ ignore_private_ips: checked })}
-                    aria-label="Ignore private IPs"
-                  />
-                </Row>
-              </Group>
-
-              <Group title="Ignore lists" hint="Hidden from Apps and IP / Host stats, still captured.">
-                <ListEditor
-                  label="Applications"
-                  placeholder="chrome.exe"
-                  values={draft.ignored_apps}
-                  onChange={(ignored_apps) => patch({ ignored_apps })}
-                />
-                <ListEditor
-                  label="IP addresses"
-                  placeholder="1.1.1.1"
-                  values={draft.ignored_ips}
-                  onChange={(ignored_ips) => patch({ ignored_ips })}
-                />
-                <ListEditor
-                  label="Hosts and URLs"
-                  placeholder="cdn.example.com"
-                  values={draft.ignored_urls}
-                  onChange={(ignored_urls) => patch({ ignored_urls })}
-                />
-              </Group>
-            </>
-          )}
-
-          {section === "data" && (
-            <>
-              <Group
-                title="Network history"
-                hint="Raw bandwidth and latency samples; older rows roll into hourly aggregates."
-              >
-                <Row label="Keep raw samples">
-                  <NumberField
-                    value={draft.retention_raw_days}
-                    onChange={(v) => patch({ retention_raw_days: v })}
-                    min={1}
-                    max={3650}
-                    suffix="days"
-                  />
-                </Row>
-              </Group>
-
-              <Group title="System history">
-                <Row label="Keep raw samples">
-                  <NumberField
-                    value={draft.system_raw_retention_days}
-                    onChange={(v) => patch({ system_raw_retention_days: v })}
-                    min={1}
-                    max={3650}
-                    suffix="days"
-                  />
-                </Row>
-                <Row label="Keep hourly rollups" description="Minute-resolution history for 7D and 30D charts.">
-                  <NumberField
-                    value={draft.system_hourly_retention_days}
-                    onChange={(v) => patch({ system_hourly_retention_days: v })}
-                    min={1}
-                    max={3650}
-                    suffix="days"
-                  />
-                </Row>
-              </Group>
-
-              <Group title="Speed test">
-                <Row label="CLI path" description="Optional path to a standalone speedtest executable.">
-                  <Input
-                    className="w-72"
-                    placeholder="Use the bundled binary"
-                    value={draft.speedtest_cli_path ?? ""}
-                    onChange={(e) => patch({ speedtest_cli_path: e.target.value || null })}
-                  />
-                </Row>
-              </Group>
-
-              <Group title="Storage location" hint="All history, settings, and logs live here.">
-                <div className="apple-row items-start">
-                  <div className="min-w-0">
-                    <div className="text-sm font-medium">Data directory</div>
-                    <div className="mt-1 break-all font-mono text-xs text-[var(--color-muted-foreground)]">
-                      {dataDir || "—"}
-                    </div>
-                  </div>
-                  <div className="flex shrink-0 gap-2">
-                    <Button type="button" variant="outline" size="sm" onClick={() => void copyDataDir()}>
-                      Copy path
-                    </Button>
-                    <OpenDataDirButton />
-                  </div>
-                </div>
-              </Group>
-            </>
-          )}
-
-          {section === "about" && (
-            <>
-              <Group title="Alamut">
-                <div className="apple-row-block space-y-1.5">
-                  <p className="text-base font-semibold tracking-tight">
-                    Local network and system monitor for Windows
-                  </p>
-                  <p className="text-sm leading-relaxed text-[var(--color-muted-foreground)]">
-                    Bandwidth, latency, application traffic, CPU, memory, disks, power events, and
-                    thermal sensors, stored in a local SQLite database and served from 127.0.0.1.
-                  </p>
-                </div>
-                <Row label="License">
-                  <span className="text-sm text-[var(--color-muted-foreground)]">MIT</span>
-                </Row>
-                <Row label="Source">
-                  <a
-                    className="text-sm text-[var(--color-primary)] underline-offset-2 hover:underline"
-                    href="https://github.com/armindashti/alamut"
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    github.com/armindashti/alamut
-                  </a>
-                </Row>
-              </Group>
-              <Group title="Author">
-                <div className="apple-row-block space-y-1">
-                  <p className="text-sm font-medium">Armin Dashti</p>
-                  <p className="text-xs text-[var(--color-muted-foreground)]">
-                    Software engineer · Network monitoring and systems tooling
-                  </p>
-                </div>
-              </Group>
-            </>
-          )}
+  return (
+    <div className="flex h-[min(80vh,720px)] min-h-[520px] flex-col gap-3">
+      <header className="flex shrink-0 items-start justify-between gap-4">
+        <div className="min-w-0">
+          <h2 className="text-lg font-semibold tracking-tight">Settings</h2>
+          <p className="mt-1 text-sm text-[var(--color-muted-foreground)]">
+            Changes apply when you save. Esc closes.
+          </p>
         </div>
+        {dirty && (
+          <span className="shrink-0 rounded-full bg-[var(--color-muted)] px-3 py-1 text-xs font-medium text-[var(--color-muted-foreground)]">
+            {pendingCount} unsaved {pendingCount === 1 ? "change" : "changes"}
+          </span>
+        )}
+      </header>
 
-        <footer className="mt-4 flex items-center justify-between gap-3 border-t border-[var(--color-border)] pt-3">
-          <div className="min-w-0 text-xs text-[var(--color-muted-foreground)]">
-            {status ?? (dirty ? "You have unsaved changes." : "Everything is up to date.")}
-          </div>
-          <div className="flex shrink-0 gap-2">
-            <Button
-              type="button"
-              variant="ghost"
-              onClick={discard}
-              disabled={!dirty || busy}
-            >
-              Discard
-            </Button>
-            <Button
-              type="button"
-              variant={dirty ? "default" : "secondary"}
-              onClick={() => void save()}
-              disabled={!dirty || busy}
-            >
-              {busy ? "Saving…" : "Save changes"}
-            </Button>
-          </div>
-        </footer>
+      <div className="grid min-h-0 flex-1 gap-4 overflow-hidden lg:grid-cols-2">
+        {pageSections.map((s) => (
+          <section key={s.id} className="flex min-h-0 min-w-0 flex-col overflow-hidden">
+            <div className="shrink-0 px-1 pb-2">
+              <div className="flex items-center gap-2">
+                <h3 className="text-base font-semibold tracking-tight">{s.title}</h3>
+                {sectionDirty(s.id) && (
+                  <span
+                    className="h-1.5 w-1.5 rounded-full bg-[var(--color-primary)]"
+                    aria-label="Unsaved changes"
+                  />
+                )}
+              </div>
+              <p className="mt-0.5 text-xs leading-relaxed text-[var(--color-muted-foreground)]">
+                {s.description}
+              </p>
+            </div>
+            <div className="min-h-0 flex-1 space-y-4 overflow-hidden">
+              {renderSectionBody(s.id)}
+            </div>
+          </section>
+        ))}
       </div>
+
+      <Pager
+        className="shrink-0"
+        page={currentPage}
+        pageSize={SECTION_PAGE_SIZE}
+        total={SECTIONS.length}
+        onPageChange={setPage}
+      />
+
+      <footer className="flex shrink-0 items-center justify-between gap-3 border-t border-[var(--color-border)] pt-3">
+        <div className="min-w-0 text-xs text-[var(--color-muted-foreground)]">
+          {status ?? (dirty ? "You have unsaved changes." : "Everything is up to date.")}
+        </div>
+        <div className="flex shrink-0 gap-2">
+          <Button
+            type="button"
+            variant="ghost"
+            onClick={discard}
+            disabled={!dirty || busy}
+          >
+            Discard
+          </Button>
+          <Button
+            type="button"
+            variant={dirty ? "default" : "secondary"}
+            onClick={() => void save()}
+            disabled={!dirty || busy}
+          >
+            {busy ? "Saving…" : "Save changes"}
+          </Button>
+        </div>
+      </footer>
     </div>
   );
 }

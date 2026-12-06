@@ -16,8 +16,7 @@ import {
   Zap,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { healthCheck, rpc, type AppSettings } from "@/lib/api";
-import { applyTheme } from "@/lib/theme";
+import { rpc, type AppSettings } from "@/lib/api";import { applyTheme } from "@/lib/theme";
 import { Dialog } from "@/components/ui/dialog";
 import { SettingsPage } from "@/pages/SettingsPage";
 
@@ -89,7 +88,6 @@ export function AppShell() {
   const [latencyOpen, setLatencyOpen] = useState(onLatencyRoute);
   const [systemOpen, setSystemOpen] = useState(onSystemRoute);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [apiOk, setApiOk] = useState<boolean | null>(null);
 
   useEffect(() => {
     if (onToolsRoute) setToolsOpen(true);
@@ -106,12 +104,8 @@ export function AppShell() {
   useEffect(() => {
     const load = () => {
       rpc<{ type: "Settings"; data: AppSettings }>({ method: "GetSettings" })
-        .then((r) => {
-          applyTheme(r.data.theme ?? "dark-plus");
-          setApiOk(true);
-        })
-        .catch(() => setApiOk(false));
-      void healthCheck().then(setApiOk);
+        .then((r) => applyTheme(r.data.theme ?? "dark-plus"))
+        .catch(() => {});
     };
     load();
     const id = setInterval(load, 2000);
@@ -141,7 +135,7 @@ export function AppShell() {
           <div>
             <div className="text-sm font-semibold tracking-wide">Alamut</div>
             <div className="text-[11px] text-[var(--color-muted-foreground)]">
-              {apiOk === false ? "API offline" : "Network Monitor"}
+              Network Monitor
             </div>
           </div>
         </div>
@@ -272,15 +266,6 @@ export function AppShell() {
           </button>
         </nav>
         <div className="border-t border-[var(--color-border)] p-3 text-[11px] text-[var(--color-muted-foreground)]">
-          <div className="mb-1 flex items-center gap-1.5">
-            <span
-              className={cn(
-                "inline-block h-1.5 w-1.5 rounded-full",
-                apiOk ? "bg-[var(--color-success)]" : "bg-[var(--color-destructive)]",
-              )}
-            />
-            {apiOk ? "alamut-api connected" : "waiting for alamut-api"}
-          </div>
           Created by Armin Dashti
         </div>
       </aside>
