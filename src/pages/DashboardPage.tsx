@@ -12,10 +12,14 @@ import {
   Network,
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { HwVendorLogo } from "@/components/HwVendorLogo";
+import { Pager } from "@/components/Pager";
+import { matchHwVendor } from "@/lib/hwVendor";
 import {
   rpc,
   type AppUsageRow,
   type CpuSnapshot,
+  type DiskInfo,
   type DiskSnapshot,
   type GpuInfo,
   type HardwareInventory,
@@ -37,6 +41,7 @@ const GAUGE_COLORS = {
 } as const;
 
 const SPARK_POINTS = 48;
+const DASHBOARD_PAGE_SIZE = 3;
 
 function toMb(bps: number): number {
   return Math.max(0, bps) / 1_000_000;
@@ -53,6 +58,17 @@ function gibShort(bytes: number | null): string {
   if (bytes == null || !Number.isFinite(bytes)) return "—";
   const gib = bytes / 1024 ** 3;
   return gib >= 10 ? gib.toFixed(0) : gib.toFixed(1);
+}
+
+function findInventoryDisk(disks: DiskInfo[], disk: DiskSnapshot): DiskInfo | null {
+  const sameKind = disks.filter((d) => d.kind === disk.kind);
+  const name = `${disk.name} ${disk.mount_point}`.toLowerCase();
+  return (
+    sameKind.find((d) => d.model && name.includes(d.model.toLowerCase())) ??
+    sameKind.find((d) => d.model && d.model.toLowerCase().includes(disk.name.toLowerCase())) ??
+    sameKind[0] ??
+    null
+  );
 }
 
 function GaugeRing({
@@ -331,6 +347,8 @@ export function DashboardPage() {
   const [cpuHist, setCpuHist] = useState<SystemMetricPoint[]>([]);
   const [netHist, setNetHist] = useState<{ ts: number; rx: number; tx: number }[]>([]);
   const [topApps, setTopApps] = useState<AppUsageRow[]>([]);
+  const [diskPage, setDiskPage] = useState(0);
+  const [gpuPage, setGpuPage] = useState(0);
   const primaryIdRef = useRef<string | null>(null);
 
   useEffect(() => {
@@ -480,6 +498,20 @@ export function DashboardPage() {
     : null;
   const netMb = formatMbpsValue(totalDown);
 
+  const diskTotalPages = Math.max(1, Math.ceil(disks.length / DASHBOARD_PAGE_SIZE));
+  const diskCurrentPage = Math.min(diskPage, diskTotalPages - 1);
+  const pagedDisks = disks.slice(
+    diskCurrentPage * DASHBOARD_PAGE_SIZE,
+    diskCurrentPage * DASHBOARD_PAGE_SIZE + DASHBOARD_PAGE_SIZE,
+  );
+
+  const gpuTotalPages = Math.max(1, Math.ceil(gpuTemps.length / DASHBOARD_PAGE_SIZE));
+  const gpuCurrentPage = Math.min(gpuPage, gpuTotalPages - 1);
+  const pagedGpuTemps = gpuTemps.slice(
+    gpuCurrentPage * DASHBOARD_PAGE_SIZE,
+    gpuCurrentPage * DASHBOARD_PAGE_SIZE + DASHBOARD_PAGE_SIZE,
+  );
+
   const cpuChart = useMemo(
     () => areaChartOption(cpuHist, "today", GAUGE_COLORS.cpu, "%", true),
     [cpuHist],
@@ -489,9 +521,12 @@ export function DashboardPage() {
     [netHist],
   );
 
+  const gpuVendor = inventory?.gpus[0]
+    ? matchHwVendor(inventory.gpus[0].brand, inventory.gpus[0].model)
+    : null;
+
   const health =
-    cpuTemp == null
-      ? { ok: nicUp > 0, label: nicUp > 0 ? "System Healthy" : "No link", note: nicUp > 0 ? "Everything looks good." : "No network adapters are up." }
+    cpuTemp == null      ? { ok: nicUp > 0, label: nicUp > 0 ? "System Healthy" : "No link", note: nicUp > 0 ? "Everything looks good." : "No network adapters are up." }
       : cpuTemp >= 90
         ? { ok: false, label: "Running Hot", note: `CPU at ${formatCelsius(cpuTemp)}` }
         : cpuTemp >= 75
@@ -504,16 +539,16 @@ export function DashboardPage() {
   const sparkNet = useMemo(() => sparkOption(spark.network, GAUGE_COLORS.network), [spark.network]);
 
   return (
-    <div className="space-y-5">
+    <div className="flex h-[calc(100dvh-2.5rem)] min-h-0 flex-col gap-4 overflow-hidden">
       {error && (
-        <div className="rounded-md border border-[var(--color-destructive)]/40 bg-[var(--color-destructive)]/10 px-3 py-2 text-sm">
+        <div className="shrink-0 rounded-md border border-[var(--color-destructive)]/40 bg-[var(--color-destructive)]/10 px-3 py-2 text-sm">
           {error}
         </div>
       )}
 
-      <div className="grid gap-5 xl:grid-cols-3">
-        <div className="space-y-5 xl:col-span-2">
-          <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-card)]/90 p-6 backdrop-blur">
+      <div className="grid min-h-0 flex-1 gap-4 xl:grid-cols-3">
+        <div className="flex min-h-0 flex-col gap-4 xl:col-span-2">
+          <div className="shrink-0 rounded-xl border border-[var(--color-border)] bg-[var(--color-card)]/90 p-6 backdrop-blur">
             <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
               <div className="flex flex-col items-center gap-2">
                 <GaugeRing
@@ -585,9 +620,9 @@ export function DashboardPage() {
             </div>
           </div>
 
-          <div className="grid gap-5 lg:grid-cols-2">
-            <Card>
-              <CardHeader className="pb-1">
+          <div className="grid min-h-0 flex-1 auto-rows-fr gap-4 lg:grid-cols-2">
+            <Card className="flex min-h-0 flex-col">
+              <CardHeader className="shrink-0 pb-1">
                 <PanelHeader
                   icon={Activity}
                   color={GAUGE_COLORS.cpu}
@@ -602,13 +637,18 @@ export function DashboardPage() {
                   }
                 />
               </CardHeader>
-              <CardContent>
-                <ReactECharts option={cpuChart} style={{ height: 220 }} />
+              <CardContent className="flex min-h-0 flex-1 flex-col">
+                <div className="min-h-0 flex-1">
+                  <ReactECharts
+                    option={cpuChart}
+                    style={{ height: "100%", width: "100%" }}
+                  />
+                </div>
               </CardContent>
             </Card>
 
-            <Card>
-              <CardHeader className="pb-1">
+            <Card className="flex min-h-0 flex-col">
+              <CardHeader className="shrink-0 pb-1">
                 <PanelHeader
                   icon={Network}
                   color={GAUGE_COLORS.network}
@@ -620,59 +660,84 @@ export function DashboardPage() {
                   }
                 />
               </CardHeader>
-              <CardContent>
-                <ReactECharts option={netChart} style={{ height: 220 }} />
+              <CardContent className="flex min-h-0 flex-1 flex-col">
+                <div className="min-h-0 flex-1">
+                  <ReactECharts
+                    option={netChart}
+                    style={{ height: "100%", width: "100%" }}
+                  />
+                </div>
               </CardContent>
             </Card>
 
-            <Card>
-              <CardHeader className="pb-1">
+            <Card className="flex min-h-0 flex-col">
+              <CardHeader className="shrink-0 pb-1">
                 <PanelHeader
                   icon={Database}
                   color={GAUGE_COLORS.disk}
                   title="Storage"
                 />
               </CardHeader>
-              <CardContent className="space-y-4">
-                {disks.length === 0 && (
-                  <p className="text-sm text-[var(--color-muted-foreground)]">
-                    No disks detected.
-                  </p>
+              <CardContent className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden">
+                <div className="min-h-0 flex-1 space-y-4 overflow-hidden">
+                  {disks.length === 0 && (
+                    <p className="text-sm text-[var(--color-muted-foreground)]">
+                      No disks detected.
+                    </p>
+                  )}
+                  {pagedDisks.map((d) => {
+                    const info = inventory ? findInventoryDisk(inventory.disks, d) : null;
+                    return (
+                      <div key={d.id} className="space-y-1.5">
+                        <div className="flex items-center justify-between text-sm">
+                          <span className="flex min-w-0 items-center gap-2 truncate">
+                            {info ? (
+                              <HwVendorLogo
+                                vendor={matchHwVendor(info.brand, info.model)}
+                                className="h-5 w-auto max-w-[3rem] shrink-0 object-contain"
+                              />
+                            ) : null}
+                            <span className="truncate">{d.name || d.mount_point}</span>
+                            <span
+                              className={cn(
+                                "shrink-0 rounded px-1.5 py-0.5 text-[10px] uppercase tracking-wide",
+                                d.kind === "ssd"
+                                  ? "bg-[var(--color-primary)]/15 text-[var(--color-primary)]"
+                                  : "bg-[var(--color-warning)]/15 text-[var(--color-warning)]",
+                              )}
+                            >
+                              {d.kind}
+                            </span>
+                          </span>
+                          <span className="text-[var(--color-muted-foreground)] tabular-nums">
+                            {formatPercent(d.utilization, 0)}
+                          </span>
+                        </div>
+                        <UsageBar
+                          percent={d.utilization}
+                          color={d.utilization >= 90 ? "var(--color-destructive)" : GAUGE_COLORS.cpu}
+                        />
+                        <div className="text-xs text-[var(--color-muted-foreground)] tabular-nums">
+                          {formatBytes(d.used_bytes)} / {formatBytes(d.total_bytes)}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+                {disks.length > DASHBOARD_PAGE_SIZE && (
+                  <Pager
+                    className="shrink-0"
+                    page={diskCurrentPage}
+                    pageSize={DASHBOARD_PAGE_SIZE}
+                    total={disks.length}
+                    onPageChange={setDiskPage}
+                  />
                 )}
-                {disks.map((d) => (
-                  <div key={d.id} className="space-y-1.5">
-                    <div className="flex items-center justify-between text-sm">
-                      <span className="truncate">
-                        {d.name || d.mount_point}
-                        <span
-                          className={cn(
-                            "ml-2 rounded px-1.5 py-0.5 text-[10px] uppercase tracking-wide",
-                            d.kind === "ssd"
-                              ? "bg-[var(--color-primary)]/15 text-[var(--color-primary)]"
-                              : "bg-[var(--color-warning)]/15 text-[var(--color-warning)]",
-                          )}
-                        >
-                          {d.kind}
-                        </span>
-                      </span>
-                      <span className="text-[var(--color-muted-foreground)] tabular-nums">
-                        {formatPercent(d.utilization, 0)}
-                      </span>
-                    </div>
-                    <UsageBar
-                      percent={d.utilization}
-                      color={d.utilization >= 90 ? "var(--color-destructive)" : GAUGE_COLORS.cpu}
-                    />
-                    <div className="text-xs text-[var(--color-muted-foreground)] tabular-nums">
-                      {formatBytes(d.used_bytes)} / {formatBytes(d.total_bytes)}
-                    </div>
-                  </div>
-                ))}
               </CardContent>
             </Card>
 
-            <Card>
-              <CardHeader className="pb-1">
+            <Card className="flex min-h-0 flex-col">
+              <CardHeader className="shrink-0 pb-1">
                 <PanelHeader
                   icon={MemoryStick}
                   color={GAUGE_COLORS.memory}
@@ -712,8 +777,8 @@ export function DashboardPage() {
           </div>
         </div>
 
-        <div className="space-y-5">
-          <Card>
+        <div className="flex min-h-0 flex-col gap-4">
+          <Card className="shrink-0">
             <CardContent className="pt-5">
               <div className="flex items-start gap-2.5">
                 <CheckCircle2
@@ -745,19 +810,33 @@ export function DashboardPage() {
                     {cpuTemp != null ? formatCelsius(cpuTemp) : "—"}
                   </span>
                 </div>
-                {gpuTemps.map((g) => (
-                  <div key={g.label} className="flex justify-between">
-                    <span className="truncate text-[var(--color-muted-foreground)]">
-                      {g.label}
+                {pagedGpuTemps.map((g) => (
+                  <div key={g.label} className="flex items-center justify-between gap-2">
+                    <span className="flex min-w-0 items-center gap-1.5 text-[var(--color-muted-foreground)]">
+                      {gpuVendor ? (
+                        <HwVendorLogo
+                          vendor={gpuVendor}
+                          className="h-4 w-auto max-w-[2.25rem] shrink-0 object-contain"
+                        />
+                      ) : null}
+                      <span className="truncate">{g.label}</span>
                     </span>
                     <span className="tabular-nums">{g.value}</span>
                   </div>
                 ))}
+                {gpuTemps.length > DASHBOARD_PAGE_SIZE && (
+                  <Pager
+                    page={gpuCurrentPage}
+                    pageSize={DASHBOARD_PAGE_SIZE}
+                    total={gpuTemps.length}
+                    onPageChange={setGpuPage}
+                  />
+                )}
               </div>
             </CardContent>
           </Card>
 
-          <Card>
+          <Card className="shrink-0">
             <CardHeader className="pb-2">
               <PanelHeader
                 icon={Network}
@@ -801,15 +880,15 @@ export function DashboardPage() {
             </CardContent>
           </Card>
 
-          <Card>
-            <CardHeader className="pb-2">
+          <Card className="flex min-h-0 flex-1 flex-col overflow-hidden">
+            <CardHeader className="shrink-0 pb-2">
               <PanelHeader
                 icon={Cpu}
                 color={GAUGE_COLORS.memory}
                 title="System Info"
               />
             </CardHeader>
-            <CardContent className="space-y-2.5 text-sm">
+            <CardContent className="min-h-0 flex-1 space-y-2.5 overflow-hidden text-sm">
               <div className="flex justify-between gap-4">
                 <span className="text-[var(--color-muted-foreground)]">Hostname</span>
                 <span className="truncate">{navigator.platform || "—"}</span>
@@ -840,7 +919,15 @@ export function DashboardPage() {
               </div>
               <div className="flex justify-between gap-4">
                 <span className="text-[var(--color-muted-foreground)]">GPU</span>
-                <span className="max-w-[60%] truncate text-right">{gpuBrief}</span>
+                <span className="flex max-w-[60%] items-center justify-end gap-1.5 truncate text-right">
+                  {gpuVendor ? (
+                    <HwVendorLogo
+                      vendor={gpuVendor}
+                      className="h-5 w-auto max-w-[3rem] shrink-0 object-contain"
+                    />
+                  ) : null}
+                  <span className="truncate">{gpuBrief}</span>
+                </span>
               </div>
               <div className="flex justify-between gap-4">
                 <span className="text-[var(--color-muted-foreground)]">Motherboard</span>
