@@ -61,8 +61,6 @@ pub async fn run(shutdown: impl Future<Output = ()> + Send + 'static) -> Result<
             };
             s.starts_with("http://127.0.0.1:")
                 || s.starts_with("http://localhost:")
-                || s == "http://pc-armin"
-                || s.starts_with("http://pc-armin:")
                 || s == "http://alamut.local"
                 || s.starts_with("http://alamut.local:")
                 || s == "http://alamut-api.local"

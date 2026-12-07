@@ -620,3 +620,7 @@ speedtest/*.exe
 !speedtest/*.md
 .vscode/*
 !.vscode/extensions.json
+
+# Security: never commit default login credentials or local deploy/agent artifacts
+.cursor/rules/user-pass-default.mdc
+netvan-api/
