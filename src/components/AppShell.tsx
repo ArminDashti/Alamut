@@ -272,8 +272,12 @@ export function AppShell() {
       <main className="min-w-0 flex-1 overflow-hidden p-5">
         <Outlet />
       </main>
-      <Dialog open={settingsOpen} onOpenChange={setSettingsOpen} className="max-w-5xl">
-        <SettingsPage />
+      <Dialog
+        open={settingsOpen}
+        onOpenChange={setSettingsOpen}
+        className="max-w-5xl overflow-hidden p-0"
+      >
+        <SettingsPage onClose={() => setSettingsOpen(false)} />
       </Dialog>
     </div>
   );

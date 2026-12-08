@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Activity,
+  Check,
   Database,
   Filter,
   Info,
   Palette,
   PanelTop,
   SlidersHorizontal,
+  X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -322,13 +324,14 @@ function OpenDataDirButton() {
   );
 }
 
-export function SettingsPage() {
+export function SettingsPage({ onClose }: { onClose?: () => void }) {
   const [saved, setSaved] = useState<AppSettings | null>(null);
   const [draft, setDraft] = useState<AppSettings | null>(null);
   const [nics, setNics] = useState<NicInfo[]>([]);
   const [dataDir, setDataDir] = useState("");
   const [status, setStatus] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [active, setActive] = useState<SectionId>("general");
   const statusTimer = useRef<number | null>(null);
 
   const reload = async () => {
@@ -404,6 +407,22 @@ export function SettingsPage() {
     report("Changes discarded");
   };
 
+  const shortcut = useRef<() => void>(() => {});
+  shortcut.current = () => {
+    if (dirty && !busy) void save();
+  };
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+        e.preventDefault();
+        shortcut.current();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
   const chooseTheme = async (theme: AppTheme) => {
     if (!saved || !draft) return;
     applyTheme(theme);
@@ -429,13 +448,14 @@ export function SettingsPage() {
 
   if (!draft || !saved) {
     return (
-      <div className="flex h-64 items-center justify-center text-sm text-[var(--color-muted-foreground)]">
+      <div className="flex h-[min(82vh,760px)] items-center justify-center text-sm text-[var(--color-muted-foreground)]">
         Loading settings…
       </div>
     );
   }
 
   const pendingCount = dirtyKeys.length;
+  const activeSection = SECTIONS.find((s) => s.id === active) ?? SECTIONS[0];
 
   const renderSectionBody = (id: SectionId) => {
     switch (id) {
@@ -830,66 +850,140 @@ export function SettingsPage() {
   };
 
   return (
-    <div className="flex max-h-[calc(90vh-2.5rem)] flex-col gap-3">
-      <header className="flex shrink-0 items-start justify-between gap-4">
-        <div className="min-w-0">
-          <h2 className="text-lg font-semibold tracking-tight">Settings</h2>
-          <p className="mt-1 text-sm text-[var(--color-muted-foreground)]">
-            Changes apply when you save. Esc closes.
-          </p>
-        </div>
-        {dirty && (
-          <span className="shrink-0 rounded-full bg-[var(--color-muted)] px-3 py-1 text-xs font-medium text-[var(--color-muted-foreground)]">
-            {pendingCount} unsaved {pendingCount === 1 ? "change" : "changes"}
+    <div className="flex h-[min(82vh,760px)] w-full flex-col overflow-hidden sm:flex-row">
+      <nav
+        aria-label="Settings sections"
+        className="flex shrink-0 flex-col border-b border-[var(--color-border)] bg-[var(--color-muted)]/20 sm:w-60 sm:border-b-0 sm:border-r"
+      >
+        <div className="hidden items-center gap-2.5 px-4 pb-4 pt-5 sm:flex">
+          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[var(--color-primary)]/12 text-[var(--color-primary)]">
+            <SlidersHorizontal className="h-4 w-4" />
           </span>
-        )}
-      </header>
-
-      <div className="grid min-h-0 flex-1 gap-4 overflow-y-auto pr-1 lg:grid-cols-2">
-        {SECTIONS.map((s) => (
-          <section key={s.id} className="flex min-w-0 flex-col">
-            <div className="shrink-0 px-1 pb-2">
-              <div className="flex items-center gap-2">
-                <h3 className="text-base font-semibold tracking-tight">{s.title}</h3>
+          <div className="min-w-0">
+            <div className="text-sm font-semibold leading-tight">Settings</div>
+            <div className="truncate text-[11px] text-[var(--color-muted-foreground)]">
+              Alamut preferences
+            </div>
+          </div>
+        </div>
+        <div className="flex gap-1 overflow-x-auto px-2 py-2 sm:flex-1 sm:flex-col sm:gap-0.5 sm:overflow-y-auto sm:overflow-x-hidden sm:px-2">
+          {SECTIONS.map((s) => {
+            const Icon = s.icon;
+            const isActive = active === s.id;
+            return (
+              <button
+                key={s.id}
+                type="button"
+                onClick={() => setActive(s.id)}
+                aria-current={isActive ? "page" : undefined}
+                title={s.label}
+                className={cn(
+                  "apple-press group relative flex shrink-0 items-center gap-2.5 rounded-lg px-3 py-2 text-sm transition-colors sm:w-full",
+                  isActive
+                    ? "bg-[var(--color-primary)]/12 font-medium text-[var(--color-foreground)]"
+                    : "text-[var(--color-muted-foreground)] hover:bg-[var(--color-muted)]/60 hover:text-[var(--color-foreground)]",
+                )}
+              >
+                <Icon
+                  className={cn(
+                    "h-4 w-4 shrink-0 transition-colors",
+                    isActive ? "text-[var(--color-primary)]" : "opacity-80",
+                  )}
+                />
+                <span className="truncate">{s.label}</span>
                 {sectionDirty(s.id) && (
                   <span
-                    className="h-1.5 w-1.5 rounded-full bg-[var(--color-primary)]"
+                    className="ml-auto h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--color-primary)]"
                     aria-label="Unsaved changes"
                   />
                 )}
-              </div>
-              <p className="mt-0.5 text-xs leading-relaxed text-[var(--color-muted-foreground)]">
-                {s.description}
-              </p>
-            </div>
-            <div className="space-y-4">{renderSectionBody(s.id)}</div>
-          </section>
-        ))}
-      </div>
+              </button>
+            );
+          })}
+        </div>
+        <div className="hidden shrink-0 border-t border-[var(--color-border)] px-4 py-3 sm:block">
+          <p className="text-[11px] leading-relaxed text-[var(--color-muted-foreground)]">
+            <kbd className="rounded border border-[var(--color-border)] bg-[var(--color-muted)] px-1 font-sans">
+              Ctrl
+            </kbd>
+            {" + "}
+            <kbd className="rounded border border-[var(--color-border)] bg-[var(--color-muted)] px-1 font-sans">
+              S
+            </kbd>{" "}
+            saves · Esc closes
+          </p>
+        </div>
+      </nav>
 
-      <footer className="flex shrink-0 items-center justify-between gap-3 border-t border-[var(--color-border)] pt-3">
-        <div className="min-w-0 text-xs text-[var(--color-muted-foreground)]">
-          {status ?? (dirty ? "You have unsaved changes." : "Everything is up to date.")}
-        </div>
-        <div className="flex shrink-0 gap-2">
-          <Button
-            type="button"
-            variant="ghost"
-            onClick={discard}
-            disabled={!dirty || busy}
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <header className="flex shrink-0 items-start justify-between gap-3 border-b border-[var(--color-border)] px-5 py-4 sm:px-6">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <h2 className="truncate text-base font-semibold tracking-tight">
+                {activeSection.title}
+              </h2>
+              {sectionDirty(activeSection.id) && (
+                <span className="rounded-full bg-[var(--color-primary)]/12 px-2 py-0.5 text-[10px] font-medium text-[var(--color-primary)]">
+                  Modified
+                </span>
+              )}
+            </div>
+            <p className="mt-0.5 text-xs leading-relaxed text-[var(--color-muted-foreground)]">
+              {activeSection.description}
+            </p>
+          </div>
+          <div className="flex shrink-0 items-center gap-2">
+            {dirty ? (
+              <span className="rounded-full bg-[var(--color-muted)] px-2.5 py-1 text-[11px] font-medium text-[var(--color-muted-foreground)]">
+                {pendingCount} unsaved
+              </span>
+            ) : (
+              <span className="flex items-center gap-1 text-[11px] font-medium text-emerald-400">
+                <Check className="h-3.5 w-3.5" />
+                Saved
+              </span>
+            )}
+            {onClose && (
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label="Close settings"
+                className="flex h-8 w-8 items-center justify-center rounded-lg text-[var(--color-muted-foreground)] transition-colors hover:bg-[var(--color-muted)] hover:text-[var(--color-foreground)]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            )}
+          </div>
+        </header>
+
+        <div className="apple-scroll min-h-0 flex-1 overflow-y-auto px-5 py-5 sm:px-6">
+          <div
+            key={activeSection.id}
+            className="apple-panel mx-auto w-full max-w-3xl space-y-6"
           >
-            Discard
-          </Button>
-          <Button
-            type="button"
-            variant={dirty ? "default" : "secondary"}
-            onClick={() => void save()}
-            disabled={!dirty || busy}
-          >
-            {busy ? "Saving…" : "Save changes"}
-          </Button>
+            {renderSectionBody(activeSection.id)}
+          </div>
         </div>
-      </footer>
+
+        <footer className="flex shrink-0 items-center justify-between gap-3 border-t border-[var(--color-border)] px-5 py-3 sm:px-6">
+          <div className="min-w-0 truncate text-xs text-[var(--color-muted-foreground)]">
+            {status ?? (dirty ? "You have unsaved changes." : "Everything is up to date.")}
+          </div>
+          <div className="flex shrink-0 gap-2">
+            <Button type="button" variant="ghost" onClick={discard} disabled={!dirty || busy}>
+              Discard
+            </Button>
+            <Button
+              type="button"
+              variant={dirty ? "default" : "secondary"}
+              onClick={() => void save()}
+              disabled={!dirty || busy}
+            >
+              {busy ? "Saving…" : "Save changes"}
+            </Button>
+          </div>
+        </footer>
+      </div>
     </div>
   );
 }
