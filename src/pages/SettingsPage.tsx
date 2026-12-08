@@ -9,7 +9,6 @@ import {
   SlidersHorizontal,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Pager } from "@/components/Pager";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import {
@@ -97,8 +96,6 @@ const THEMES: { id: AppTheme; label: string; swatch: [string, string, string] }[
   { id: "dracula", label: "Dracula", swatch: ["#282a36", "#bd93f9", "#21222c"] },
   { id: "tokyo-night", label: "Tokyo Night", swatch: ["#1a1b26", "#7aa2f7", "#24283b"] },
 ];
-
-const SECTION_PAGE_SIZE = 2;
 
 const SECTION_KEYS: Record<Exclude<SectionId, "about">, (keyof AppSettings)[]> = {
   general: ["start_ui_with_windows"],
@@ -326,7 +323,6 @@ function OpenDataDirButton() {
 }
 
 export function SettingsPage() {
-  const [page, setPage] = useState(0);
   const [saved, setSaved] = useState<AppSettings | null>(null);
   const [draft, setDraft] = useState<AppSettings | null>(null);
   const [nics, setNics] = useState<NicInfo[]>([]);
@@ -439,12 +435,6 @@ export function SettingsPage() {
     );
   }
 
-  const totalPages = Math.max(1, Math.ceil(SECTIONS.length / SECTION_PAGE_SIZE));
-  const currentPage = Math.min(page, totalPages - 1);
-  const pageSections = SECTIONS.slice(
-    currentPage * SECTION_PAGE_SIZE,
-    currentPage * SECTION_PAGE_SIZE + SECTION_PAGE_SIZE,
-  );
   const pendingCount = dirtyKeys.length;
 
   const renderSectionBody = (id: SectionId) => {
@@ -840,7 +830,7 @@ export function SettingsPage() {
   };
 
   return (
-    <div className="flex h-[min(80vh,720px)] min-h-[520px] flex-col gap-3">
+    <div className="flex max-h-[calc(90vh-2.5rem)] flex-col gap-3">
       <header className="flex shrink-0 items-start justify-between gap-4">
         <div className="min-w-0">
           <h2 className="text-lg font-semibold tracking-tight">Settings</h2>
@@ -855,9 +845,9 @@ export function SettingsPage() {
         )}
       </header>
 
-      <div className="grid min-h-0 flex-1 gap-4 overflow-hidden lg:grid-cols-2">
-        {pageSections.map((s) => (
-          <section key={s.id} className="flex min-h-0 min-w-0 flex-col overflow-hidden">
+      <div className="grid min-h-0 flex-1 gap-4 overflow-y-auto pr-1 lg:grid-cols-2">
+        {SECTIONS.map((s) => (
+          <section key={s.id} className="flex min-w-0 flex-col">
             <div className="shrink-0 px-1 pb-2">
               <div className="flex items-center gap-2">
                 <h3 className="text-base font-semibold tracking-tight">{s.title}</h3>
@@ -872,20 +862,10 @@ export function SettingsPage() {
                 {s.description}
               </p>
             </div>
-            <div className="min-h-0 flex-1 space-y-4 overflow-y-auto pr-1">
-              {renderSectionBody(s.id)}
-            </div>
+            <div className="space-y-4">{renderSectionBody(s.id)}</div>
           </section>
         ))}
       </div>
-
-      <Pager
-        className="shrink-0"
-        page={currentPage}
-        pageSize={SECTION_PAGE_SIZE}
-        total={SECTIONS.length}
-        onPageChange={setPage}
-      />
 
       <footer className="flex shrink-0 items-center justify-between gap-3 border-t border-[var(--color-border)] pt-3">
         <div className="min-w-0 text-xs text-[var(--color-muted-foreground)]">
