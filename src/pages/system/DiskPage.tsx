@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { customToTs } from "@/components/HistoryFilter";
 import { HwVendorLogo } from "@/components/HwVendorLogo";
-import { Pager } from "@/components/Pager";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { matchHwVendor } from "@/lib/hwVendor";
 import { cn } from "@/lib/utils";
@@ -24,8 +23,6 @@ const emptySummary = (): MetricSummary => ({
   sample_count: 0,
 });
 
-const DISK_PAGE_SIZE = 10;
-
 export function DiskPage({ kind }: { kind: DiskKind }) {
   const title = kind === "ssd" ? "SSD" : "HDD";
   const [disks, setDisks] = useState<DiskSnapshot[]>([]);
@@ -35,7 +32,6 @@ export function DiskPage({ kind }: { kind: DiskKind }) {
   const [range, setRange] = useState<HistoryRange>("today");
   const [customStart, setCustomStart] = useState("");
   const [customEnd, setCustomEnd] = useState("");
-  const [volumePage, setVolumePage] = useState(0);
   const [series, setSeries] = useState<SystemMetricPoint[]>([]);
   const [summary, setSummary] = useState<MetricSummary>(emptySummary);
 
@@ -122,13 +118,6 @@ export function DiskPage({ kind }: { kind: DiskKind }) {
     );
   })();
 
-  const volumeTotalPages = Math.max(1, Math.ceil(disks.length / DISK_PAGE_SIZE));
-  const volumeCurrentPage = Math.min(volumePage, volumeTotalPages - 1);
-  const pagedDisks = disks.slice(
-    volumeCurrentPage * DISK_PAGE_SIZE,
-    volumeCurrentPage * DISK_PAGE_SIZE + DISK_PAGE_SIZE,
-  );
-
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-hidden">
 
@@ -146,7 +135,7 @@ export function DiskPage({ kind }: { kind: DiskKind }) {
             </CardHeader>
             <CardContent className="flex min-h-0 flex-1 flex-col gap-2 p-2 pt-0">
               <div className="min-h-0 flex-1 space-y-1 overflow-y-auto">
-              {pagedDisks.map((d) => (
+              {disks.map((d) => (
                 <button
                   key={d.id}
                   type="button"
@@ -165,13 +154,6 @@ export function DiskPage({ kind }: { kind: DiskKind }) {
                 </button>
               ))}
               </div>
-              <Pager
-                className="shrink-0"
-                page={volumeCurrentPage}
-                pageSize={DISK_PAGE_SIZE}
-                total={disks.length}
-                onPageChange={setVolumePage}
-              />
             </CardContent>
           </Card>
 
