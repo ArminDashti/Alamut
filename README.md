@@ -21,6 +21,10 @@ Alamut collects system and network metrics on a Windows machine, stores their hi
 
 Everything binds to localhost. The only outbound traffic comes from tools you start yourself: ping, traceroute, DNS lookup, HTTP latency checks, speedtest, and IP lookup.
 
+<p align="center">
+  <img src="docs/screenshots/dashboard.png" alt="Alamut dashboard showing live CPU, memory, disk, and network gauges beside traffic and system summaries" width="960" />
+</p>
+
 ## Features
 
 **System**
@@ -36,7 +40,7 @@ Everything binds to localhost. The only outbound traffic comes from tools you st
 
 - Per-adapter throughput, link state, and link events
 - ICMP and HTTP latency, with history and per-period breakdown
-- Top applications and hosts by traffic, with per-app / per-host history and heatmaps
+- Top applications and hosts by traffic, with per-app / per-host history, heatmaps, and per-IP drill-down details
 - Ping, traceroute, nslookup, and Ookla speedtest with live streamed output
 - Public IP details with country and provider information
 
@@ -52,6 +56,20 @@ Everything binds to localhost. The only outbound traffic comes from tools you st
 - Full-screen terminal UI and scriptable headless commands (`--json`)
 - Optional desktop shells: Tauri 2 (`src-tauri/`) and Electron (`electron/`), both wrapping the same dashboard
 - JSON-RPC API over HTTP plus a WebSocket for streaming tools
+
+## Screenshots
+
+**System** — per-core load, clocks, temperature history, and per-sensor thermals.
+
+![System page showing CPU load history, cores, top processes, and thermal sensors](docs/screenshots/cpu.png)
+
+**Apps** — traffic per application with an hourly heatmap.
+
+![Apps page showing total traffic and an application traffic heatmap](docs/screenshots/apps.png)
+
+**Latency** — ICMP round-trip history and recent probes per target.
+
+![Latency page showing ICMP round-trip chart and recent probes](docs/screenshots/latency.png)
 
 ## Architecture
 
@@ -89,7 +107,7 @@ The API is the only process that touches hardware, runs tools, or writes history
 | Latency | ICMP and HTTP latency, per-period breakdown, and link events |
 | Speedtest | Ookla results and history |
 | Apps | Top applications by traffic with a usage heatmap |
-| Hosts / IP | Traffic grouped by remote IP or host |
+| Hosts / IP | Traffic grouped by remote IP or host, with per-IP details on click |
 | Environment | User and machine environment variables with search and editing |
 | Tools | Interactive nslookup, latency (ping / HTTP), and traceroute |
 | Settings | Startup, capture, polling, targets, filters, retention, themes, and storage |
@@ -239,7 +257,8 @@ If the Rust toolchain links against MSVC instead of GNU, pass `--target x86_64-p
 | `crates/`, `Cargo.toml` | Rust workspace: core, collectors, API service, CLI |
 | `tools/alamut-hwmon/` | .NET thermal helper around LibreHardwareMonitor |
 | `src/`, `public/`, `index.html` | React + Vite + Tailwind dashboard |
-| `electron/`, `electron-builder.json` | Optional desktop shell |
+| `src-tauri/` | Tauri 2 desktop shell |
+| `electron/`, `electron-builder.json` | Optional Electron desktop shell |
 | `scripts/` | Maintenance helpers |
 | `docs/` | Collector, core, endpoint, and code-signing notes |
 | `alamut.bat` | CLI wrapper (batch) |
