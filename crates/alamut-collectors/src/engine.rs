@@ -28,6 +28,7 @@ pub struct CollectorEngine {
     system: SystemMetricsCollector,
     process_traffic: Mutex<ProcessTrafficCollector>,
     last_oper: RwLock<HashMap<String, String>>,
+    app_icons: RwLock<HashMap<String, Option<String>>>,
     settings: RwLock<AppSettings>,
     running: RwLock<bool>,
 }
@@ -42,6 +43,7 @@ impl CollectorEngine {
             system: SystemMetricsCollector::new(),
             process_traffic: Mutex::new(ProcessTrafficCollector::new()),
             last_oper: RwLock::new(HashMap::new()),
+            app_icons: RwLock::new(HashMap::new()),
             settings: RwLock::new(settings),
             running: RwLock::new(true),
         }))
@@ -418,7 +420,19 @@ impl CollectorEngine {
             }
             RpcRequest::GetAppIcon { process_name } => {
                 let icon = match self.db.app_process_path(&process_name)? {
-                    Some(path) => crate::app_icon::exe_icon_png_base64(&path),
+                    Some(path) => {
+                        // Icons are immutable for a given executable, so extract
+                        // each one once per service lifetime (None results too).
+                        let cached = self.app_icons.read().get(&path).cloned();
+                        match cached {
+                            Some(icon) => icon,
+                            None => {
+                                let icon = crate::app_icon::exe_icon_png_base64(&path);
+                                self.app_icons.write().insert(path, icon.clone());
+                                icon
+                            }
+                        }
+                    }
                     None => None,
                 };
                 RpcResponse::AppIcon(icon)
