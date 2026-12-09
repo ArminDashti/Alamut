@@ -1,13 +1,20 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Activity, ArrowUpDown, Clock, Globe } from "lucide-react";
 import { HistoryFilter, customToTs } from "@/components/HistoryFilter";
+import { HostDetailDialog, type DetailKind } from "@/components/HostDetailDialog";
 import { Pager } from "@/components/Pager";
 import { SummaryCard } from "@/components/SummaryCard";
 import { UsageHeatmap } from "@/components/UsageHeatmap";
 import { Button } from "@/components/ui/button";
 import { rpc, type AppSettings, type HistoryRange, type NicInfo } from "@/lib/api";
 import { aggregateGridSum, buildPeriodColumns } from "@/lib/latencyPeriod";
-import { countryToIso2, fetchIpInfoBatch, type IpInfo } from "@/lib/ipInfo";
+import {
+  countryToIso2,
+  fetchIpInfo,
+  fetchIpInfoBatch,
+  looksLikeIpv4,
+  type IpInfo,
+} from "@/lib/ipInfo";
 import {
   formatPeakHourLabel,
   pctChange,
@@ -27,6 +34,9 @@ type SeriesPoint = {
 type CtxMenu = { x: number; y: number; label: string; kind: "ip" | "host" };
 
 type GroupBy = "ip" | "host";
+
+/** Row whose details dialog is open. The kind is frozen so it still matches the data. */
+type Detail = { label: string; kind: DetailKind };
 
 const ROW_LIMIT = 200;
 
@@ -56,6 +66,7 @@ export function IpHostPage() {
   const [yesterdaySeries, setYesterdaySeries] = useState<SeriesPoint[]>([]);
   const [ctxMenu, setCtxMenu] = useState<CtxMenu | null>(null);
   const [geo, setGeo] = useState<Map<string, IpInfo | null>>(new Map());
+  const [detail, setDetail] = useState<Detail | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [page, setPage] = useState(0);
   const [pageSize, setPageSize] = useState(10);
@@ -101,6 +112,7 @@ export function IpHostPage() {
 
   useEffect(() => {
     setPage(0);
+    setDetail(null);
   }, [range, customStart, customEnd, groupBy, nicId]);
 
   useEffect(() => {
@@ -187,11 +199,37 @@ export function IpHostPage() {
   useEffect(() => {
     if (groupBy !== "ip" || rows.length === 0) return;
     let alive = true;
-    fetchIpInfoBatch(rows).then((m) => alive && setGeo(m)).catch(console.error);
+    fetchIpInfoBatch(rows).then(
+      (m) => alive && setGeo((prev) => new Map([...prev, ...m])),
+    );
     return () => {
       alive = false;
     };
   }, [rows, groupBy]);
+
+  // On-demand lookup for a row opened outside the fetched batch.
+  useEffect(() => {
+    if (!detail || detail.kind !== "ip") return;
+    const ip = detail.label.trim();
+    if (!looksLikeIpv4(ip) || geo.has(ip)) return;
+    let alive = true;
+    fetchIpInfo(ip)
+      .then((info) => {
+        if (alive) setGeo((prev) => new Map(prev).set(ip, info));
+      })
+      .catch(console.error);
+    return () => {
+      alive = false;
+    };
+  }, [detail, geo]);
+
+  const detailPoints = useMemo(
+    () =>
+      detail
+        ? series.filter((p) => rowLabelOf(p, detail.kind) === detail.label)
+        : [],
+    [detail, series],
+  );
 
   const countryFlag = (ip: string) => {
     const info = geo.get(ip.trim());
@@ -226,6 +264,14 @@ export function IpHostPage() {
       ),
     [rows, columns, series, groupBy],
   );
+
+  const detailHourly = useMemo(() => {
+    if (!detail) return [];
+    return columns.map((col) => ({
+      label: col.label,
+      bytes: cells.get(`${detail.label}::${col.key}`)?.sum ?? 0,
+    }));
+  }, [detail, columns, cells]);
 
   return (
     <div className="flex h-[calc(100dvh-2.5rem)] min-h-0 flex-col gap-4 overflow-hidden">
@@ -315,6 +361,9 @@ export function IpHostPage() {
         rows={pagedRows}
         columns={columns}
         cells={cells}
+        onRowClick={(row) =>
+          setDetail({ label: row, kind: groupBy === "ip" ? "ip" : "host" })
+        }
         onRowContextMenu={(row, e) =>
           setCtxMenu({
             x: e.clientX,
@@ -337,6 +386,18 @@ export function IpHostPage() {
             />
           </div>
         }
+      />
+
+      <HostDetailDialog
+        open={detail !== null}
+        onOpenChange={(open) => {
+          if (!open) setDetail(null);
+        }}
+        label={detail?.label ?? ""}
+        kind={detail?.kind ?? "ip"}
+        points={detailPoints}
+        hourly={detailHourly}
+        info={detail?.kind === "ip" ? geo.get(detail.label.trim()) : null}
       />
 
       {ctxMenu && (

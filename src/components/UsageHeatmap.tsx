@@ -24,6 +24,7 @@ export function UsageHeatmap({
   rows,
   columns,
   cells,
+  onRowClick,
   onRowContextMenu,
   footer,
   className,
@@ -35,6 +36,8 @@ export function UsageHeatmap({
   rows: string[];
   columns: PeriodColumn[];
   cells: Map<string, CellAgg>;
+  /** Makes the row label clickable (e.g. to open a details dialog). */
+  onRowClick?: (row: string) => void;
   onRowContextMenu?: (row: string, e: React.MouseEvent) => void;
   /** Optional footer rendered under the table (e.g. a pager). */
   footer?: React.ReactNode;
@@ -166,10 +169,22 @@ export function UsageHeatmap({
                   }}
                 >
                   <td className="sticky left-0 z-10 bg-[var(--color-card)] px-3 py-1.5">
-                    <div className="flex max-w-[160px] items-center gap-2">
-                      {rowLead?.(row)}
-                      <span className="truncate font-medium">{row}</span>
-                    </div>
+                    {onRowClick ? (
+                      <button
+                        type="button"
+                        className="flex max-w-[160px] items-center gap-2 text-left hover:underline focus-visible:underline focus-visible:outline-none"
+                        title="Click for details"
+                        onClick={() => onRowClick(row)}
+                      >
+                        {rowLead?.(row)}
+                        <span className="truncate font-medium">{row}</span>
+                      </button>
+                    ) : (
+                      <div className="flex max-w-[160px] items-center gap-2">
+                        {rowLead?.(row)}
+                        <span className="truncate font-medium">{row}</span>
+                      </div>
+                    )}
                   </td>
                   {columns.map((col) => {
                     const cell = cells.get(`${row}::${col.key}`);
