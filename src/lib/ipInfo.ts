@@ -10,7 +10,7 @@ export type IpInfo = {
 const cache = new Map<string, IpInfo | null>();
 const inflight = new Map<string, Promise<IpInfo | null>>();
 
-/** Country display name (as returned by asip-api) → ISO 3166-1 alpha-2. */
+/** Country display name (as returned by the IP info providers) → ISO 3166-1 alpha-2. */
 const COUNTRY_TO_ISO2: Record<string, string> = {
   Afghanistan: "af",
   Albania: "al",
@@ -221,7 +221,7 @@ export async function fetchIpInfo(ip: string): Promise<IpInfo | null> {
 
   const promise = (async () => {
     try {
-      // Must go through Rust — browser fetch sends Origin and asip-api returns 403.
+      // Must go through Rust — browser fetch sends Origin, which public IP APIs reject.
       const info = (await lookupIpInfoViaApi(key)) as IpInfo | null;
       cache.set(key, info);
       return info;
