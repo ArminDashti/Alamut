@@ -5,14 +5,21 @@
 <h1 align="center">Alamut</h1>
 
 <p align="center">
-  Local Windows system and network monitor: one service, a web dashboard, and a terminal client.
+  Local-first system and network monitoring for Windows — one service, a web dashboard, and a terminal client.
+</p>
+
+<p align="center">
+  <img alt="Platform" src="https://img.shields.io/badge/platform-Windows%2010%2B-0078D4?logo=windows&logoColor=white" />
+  <img alt="Rust" src="https://img.shields.io/badge/Rust-2021-000000?logo=rust" />
+  <img alt="React" src="https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black" />
+  <img alt="License" src="https://img.shields.io/badge/license-MIT-green" />
 </p>
 
 ---
 
-Alamut collects system and network metrics on a Windows machine, stores their history in SQLite, and serves them to a local web dashboard and a terminal UI. It runs as a single Windows service that owns the API and the WebUI, starts with Windows, and restarts on failure.
+Alamut collects system and network metrics on a Windows machine, stores their history locally in SQLite, and serves them to a web dashboard and a terminal UI. It runs as a single Windows service that owns the API and the WebUI, starts with Windows, and restarts automatically on failure.
 
-Everything listens on localhost. The only outbound traffic comes from the tools you start yourself: ping, traceroute, DNS lookup, HTTP latency, speedtest, and IP lookup.
+Everything binds to localhost. The only outbound traffic comes from tools you start yourself: ping, traceroute, DNS lookup, HTTP latency checks, speedtest, and IP lookup.
 
 ## Features
 
@@ -23,19 +30,25 @@ Everything listens on localhost. The only outbound traffic comes from the tools 
 - Disk capacity, throughput, and temperature
 - Thermal sensors for CPU, motherboard, memory, and NVMe (through a LibreHardwareMonitor helper)
 - Power and battery state
-- Hardware inventory
+- Full hardware inventory: CPU, memory, storage, graphics, motherboard, and OS
 
 **Network**
 
 - Per-adapter throughput, link state, and link events
 - ICMP and HTTP latency, with history and per-period breakdown
-- Top applications by traffic, with per-app history
+- Top applications and hosts by traffic, with per-app / per-host history and heatmaps
 - Ping, traceroute, nslookup, and Ookla speedtest with live streamed output
-- Public IP details
+- Public IP details with country and provider information
+
+**Management**
+
+- User and machine environment variables: list, search, add, edit, and delete from the dashboard
+- Settings for capture mode, polling intervals, ping/HTTP targets, traffic filters, ignore lists, retention, and themes
+- Per-application icon resolution and caching
 
 **Interfaces**
 
-- React single-page dashboard (installable PWA)
+- React single-page dashboard, installable as a PWA
 - Full-screen terminal UI and scriptable headless commands (`--json`)
 - Optional Electron desktop shell
 - JSON-RPC API over HTTP plus a WebSocket for streaming tools
@@ -60,16 +73,32 @@ The API is the only process that touches hardware, runs tools, or writes history
 
 | Crate | Responsibility |
 | --- | --- |
-| `alamut-core` | Types, settings, SQLite storage |
-| `alamut-collectors` | NIC, CPU, memory, disk, thermal, latency, and process-traffic collectors |
+| `alamut-core` | Types, settings, SQLite storage, history helpers, RPC contracts |
+| `alamut-collectors` | NIC, CPU, memory, disk, thermal, latency, environment, and process-traffic collectors |
 | `alamut-api` | Windows service, HTTP/WebSocket server, RPC dispatch |
 | `alamut-cli` | Terminal UI and headless commands |
+
+## Dashboard
+
+| Page | Contents |
+| --- | --- |
+| Dashboard | Service status, live gauges, throughput, and adapter summary |
+| Hardware info | CPU, memory, storage, graphics, motherboard, and OS inventory |
+| NICs | Per-adapter table, link state, Wi-Fi details, and usage history |
+| System | CPU, memory, storage, and power pages with history charts |
+| Latency | ICMP and HTTP latency, per-period breakdown, and link events |
+| Speedtest | Ookla results and history |
+| Apps | Top applications by traffic with a usage heatmap |
+| Hosts / IP | Traffic grouped by remote IP or host |
+| Environment | User and machine environment variables with search and editing |
+| Tools | Interactive nslookup, latency (ping / HTTP), and traceroute |
+| Settings | Startup, capture, polling, targets, filters, retention, themes, and storage |
 
 ## Requirements
 
 - Windows 10 or later (x64)
 - Administrator rights to install or update the service
-- [Rust](https://rustup.rs/) toolchain, edition 2021, to build the service and CLI
+- [Rust](https://rustup.rs/) toolchain (edition 2021) to build the service and CLI
 - Node.js 20+ to build the dashboard
 - .NET 8 runtime for the optional thermal helper (published automatically during `cargo build`)
 
@@ -82,7 +111,7 @@ The API is the only process that touches hardware, runs tools, or writes history
    cd Alamut
    ```
 
-2. Build the dashboard and the binaries.
+2. Build the dashboard and binaries.
 
    ```powershell
    npm install
@@ -96,7 +125,7 @@ The API is the only process that touches hardware, runs tools, or writes history
    .\alamut.bat reinstall
    ```
 
-   It stops the previous service, copies the API, the thermal helper, the speedtest CLI, and the built dashboard into the install directory (`%LOCALAPPDATA%\Alamut`), registers the `Alamut` service, and starts it.
+   This stops the previous service, copies the API, the thermal helper, the speedtest CLI, and the built dashboard into `%LOCALAPPDATA%\Alamut`, registers the `Alamut` service, and starts it.
 
 4. Open the dashboard at <http://alamut.local> or <http://127.0.0.1:28437>.
 
@@ -104,9 +133,9 @@ To change the data location, set the machine variable `ALAMUT_API_DATA_DIR` befo
 
 ### Thermal sensors
 
-CPU, motherboard, and DIMM temperatures need the signed [PawnIO](https://pawnio.eu/) driver, which LibreHardwareMonitor 0.9.6 uses in place of the old WinRing0 driver. Without it, Alamut still reports NVMe, GPU, and battery sensors. Nothing else in the application needs a kernel driver.
+CPU, motherboard, and DIMM temperatures require the signed [PawnIO](https://pawnio.eu/) driver, which LibreHardwareMonitor 0.9.6 uses in place of the legacy WinRing0 driver. Without it, Alamut still reports NVMe, GPU, and battery sensors. Nothing else in the application needs a kernel driver.
 
-If Windows Defender's Controlled Folder Access is enabled, it can log "blocked alamut-hwmon.exe from making changes to memory" (event 1127) and interrupt temperature reads. Allow only the helper once from an elevated shell:
+If Windows Defender's Controlled Folder Access is enabled, it can block `alamut-hwmon.exe` from reading memory (event 1127) and interrupt temperature collection. Allow only that helper once from an elevated shell:
 
 ```bat
 .\alamut.bat defender
@@ -116,7 +145,7 @@ Undo with `.\alamut.bat defender --remove`. No Defender folder exclusion is used
 
 ## CLI
 
-The batch wrapper `alamut.bat` resolves the built binaries for you (no PowerShell scripts in the repo):
+The batch wrapper `alamut.bat` resolves the built binaries for you (the repository does not use PowerShell scripts):
 
 ```bat
 .\alamut.bat status
@@ -138,7 +167,7 @@ The batch wrapper `alamut.bat` resolves the built binaries for you (no PowerShel
 | `defender` | Allow the thermal helper in Defender Controlled Folder Access (`--remove` undoes it) |
 | `remove --purge` | Uninstall and delete the data directory |
 
-Headless commands accept `--json` for scripting. See [CLI.md](CLI.md) for the full reference and the TUI key map (`1`-`7`, `Tab`, `r`, `?`, `q`).
+Headless commands accept `--json` for scripting. See [CLI.md](CLI.md) for the full reference and the TUI key map (`1`–`7`, `Tab`, `r`, `?`, `q`).
 
 ## Configuration
 
@@ -163,7 +192,7 @@ Runtime state such as the WebUI port and install directory lives in `%LOCALAPPDA
 | `POST` | `/api/rpc` | JSON-RPC request and response |
 | `WS` | `/api/ws/tools` | Streaming ping, traceroute, speedtest, and IP lookup |
 
-RPC methods cover status, settings, adapters, bandwidth and latency history, application traffic, system snapshots and history, hardware inventory, thermals, and the network tools. See [docs/endpoints.md](docs/endpoints.md) for the method list and payload shapes.
+RPC methods cover status, settings, adapters, bandwidth and latency history, application and host traffic, environment variables, system snapshots and history, hardware inventory, thermals, and the network tools. See [docs/endpoints.md](docs/endpoints.md) for the method list and payload shapes.
 
 ## Development
 
@@ -206,6 +235,7 @@ If the Rust toolchain links against MSVC instead of GNU, pass `--target x86_64-p
 - The API and dashboard bind to `127.0.0.1` only.
 - No telemetry, analytics, or accounts.
 - Deleting the data directory removes all history.
+- System metrics use dual retention: compact raw samples are kept for about three days, and hourly rollups (avg / min / max / count) for about ninety days. Both windows are configurable in Settings.
 
 ## Troubleshooting
 
@@ -213,7 +243,7 @@ If the Rust toolchain links against MSVC instead of GNU, pass `--target x86_64-p
 | --- | --- |
 | `alamut` not found | Use `.\alamut.bat`, or open a new terminal after adding the shim to `PATH` |
 | Service changes fail | Run the terminal as Administrator |
-| API unreachable | `.\alamut.bat status`, then `.\alamut.bat restart` |
+| API unreachable | `.\alamut.bat status` |
 | CPU or motherboard temperatures empty | Install the PawnIO driver, then restart the service |
 | Defender blocks `alamut-hwmon.exe` (event 1127) | Run `.\alamut.bat defender` elevated to allow just that helper |
 
