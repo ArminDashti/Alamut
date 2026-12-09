@@ -50,7 +50,7 @@ Everything binds to localhost. The only outbound traffic comes from tools you st
 
 - React single-page dashboard, installable as a PWA
 - Full-screen terminal UI and scriptable headless commands (`--json`)
-- Optional Electron desktop shell
+- Optional desktop shells: Tauri 2 (`src-tauri/`) and Electron (`electron/`), both wrapping the same dashboard
 - JSON-RPC API over HTTP plus a WebSocket for streaming tools
 
 ## Architecture
@@ -100,6 +100,7 @@ The API is the only process that touches hardware, runs tools, or writes history
 - Administrator rights to install or update the service
 - [Rust](https://rustup.rs/) toolchain (edition 2021) to build the service and CLI
 - Node.js 20+ to build the dashboard
+- WebView2 runtime for the Tauri desktop shell (preinstalled on Windows 11 and current Windows 10)
 - .NET 8 runtime for the optional thermal helper (published automatically during `cargo build`)
 
 ## Installation
@@ -130,6 +131,20 @@ The API is the only process that touches hardware, runs tools, or writes history
 4. Open the dashboard at <http://alamut.local> or <http://127.0.0.1:28437>.
 
 To change the data location, set the machine variable `ALAMUT_API_DATA_DIR` before installing, for example `C:\Users\<user>\AppData\Local\Alamut\data`.
+
+### Desktop app (Tauri 2)
+
+The Tauri shell loads the same built dashboard and talks to the local `alamut-api` service over HTTP/WebSocket, so the service must be running (installed above or `cargo run -p alamut-api`).
+
+```powershell
+# Live development: starts Vite on 127.0.0.1:28438 and opens the Tauri window
+npm run desktop
+
+# Release build + NSIS installer (runs `npm run build` first)
+npm run desktop:build
+```
+
+The API origin defaults to `http://127.0.0.1:28437`; override it with `ALAMUT_API_URL` when launching the desktop binary. The installer is written to `src-tauri/target/release/bundle/nsis/`. The browser PWA and the Electron shell keep working unchanged from the same source tree.
 
 ### Thermal sensors
 

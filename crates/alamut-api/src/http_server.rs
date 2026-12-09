@@ -65,6 +65,13 @@ pub async fn run(shutdown: impl Future<Output = ()> + Send + 'static) -> Result<
                 || s.starts_with("http://alamut.local:")
                 || s == "http://alamut-api.local"
                 || s.starts_with("http://alamut-api.local:")
+                // Tauri 2 webview origin (tauri.localhost on Windows/Android,
+                // tauri://localhost on macOS/Linux).
+                || s == "http://tauri.localhost"
+                || s.starts_with("http://tauri.localhost:")
+                || s == "https://tauri.localhost"
+                || s.starts_with("https://tauri.localhost:")
+                || s == "tauri://localhost"
                 || s == "null"
         }));
 
