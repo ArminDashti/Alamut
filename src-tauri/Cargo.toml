@@ -1,0 +1,22 @@
+[package]
+name = "alamut-desktop"
+version = "0.2.0"
+edition = "2021"
+description = "Alamut desktop shell (Tauri 2)"
+authors = ["Armin Dashti"]
+license = "MIT"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tauri = { version = "2", features = [] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = ["Win32_UI_Shell", "Win32_UI_WindowsAndMessaging", "Win32_Foundation"] }
+
+# Keep this crate out of the root Alamut workspace: the desktop shell has its
+# own Tauri build pipeline and must not be picked up by `cargo build -p ...`.
+[workspace]

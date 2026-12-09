@@ -3,6 +3,15 @@ function resolveApiBase(): string {
   const env = (import.meta.env.VITE_ALAMUT_API_URL as string | undefined)?.trim();
   if (env) return env.replace(/\/$/, "");
 
+  // Tauri desktop shell: the webview runs on tauri.localhost, so the API is
+  // cross-origin on the local service port. The shell injects this value
+  // before any module runs; fall back to the default service address.
+  if (typeof window !== "undefined") {
+    const tauriUrl = (window as unknown as { __ALAMUT_API_URL__?: string })
+      .__ALAMUT_API_URL__;
+    if (tauriUrl) return tauriUrl.replace(/\/$/, "");
+  }
+
   // Electron desktop wrapper: ask the main process for the configured API URL
   // (respects --api-url=<host:port> and ALAMUT_API_URL). Falls back to the
   // default if the bridge is unavailable (e.g. running the built PWA in a
@@ -616,8 +625,9 @@ export async function healthCheck(): Promise<boolean> {
 
 export function toolsWsUrl(): string {
   // In the browser PWA the API is same-origin (proxied /api), so use the
-  // page origin. In Electron the API is on a separate host:port, so use
-  // API_BASE directly (it already resolves to http://127.0.0.1:28437).
+  // page origin. In the Electron and Tauri desktop shells the API is on a
+  // separate host:port, so use API_BASE directly (it already resolves to
+  // http://127.0.0.1:28437).
   const base = API_BASE && /^https?:\/\//.test(API_BASE) ? API_BASE : "";
   const origin =
     base || (typeof window !== "undefined" ? window.location.origin : "http://127.0.0.1:28438");

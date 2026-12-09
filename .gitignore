@@ -624,3 +624,7 @@ speedtest/*.exe
 # Security: never commit default login credentials or local deploy/agent artifacts
 .cursor/rules/user-pass-default.mdc
 netvan-api/
+
+# Tauri desktop shell
+src-tauri/target/
+src-tauri/gen/schemas/

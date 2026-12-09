@@ -9,6 +9,9 @@
     "build:electron": "node scripts/build-electron.mjs",
     "preview": "vite preview",
     "electron": "vite --mode electron && electron .",
+    "tauri": "tauri",
+    "desktop": "tauri dev",
+    "desktop:build": "tauri build",
     "make": "npm run build:electron"
   },
   "main": "dist-electron/main.js",
@@ -39,6 +42,7 @@
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.1.11",
+    "@tauri-apps/cli": "^2.13.0",
     "@types/node": "^26.1.1",
     "@types/react": "^19.1.8",
     "@types/react-dom": "^19.1.6",
