@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Search } from "lucide-react";
 import { Pager } from "@/components/Pager";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -15,6 +16,7 @@ export function EnvVarsPage() {
   const [error, setError] = useState<string | null>(null);
   const [page, setPage] = useState(0);
   const [pageSize, setPageSize] = useState(10);
+  const [search, setSearch] = useState("");
 
   const load = async (s: EnvVarScope) => {
     const res = await rpc<{ type: "EnvVars"; data: EnvVar[] }>({
@@ -63,9 +65,19 @@ export function EnvVarsPage() {
     void run({ method: "DeleteEnvVar", params: { scope, name } });
   };
 
-  const totalPages = Math.max(1, Math.ceil(vars.length / pageSize));
+  const query = search.trim().toLowerCase();
+  const filteredVars = query
+    ? vars.filter(
+        (v) => v.name.toLowerCase().includes(query) || v.value.toLowerCase().includes(query),
+      )
+    : vars;
+
+  const totalPages = Math.max(1, Math.ceil(filteredVars.length / pageSize));
   const currentPage = Math.min(page, totalPages - 1);
-  const pagedVars = vars.slice(currentPage * pageSize, currentPage * pageSize + pageSize);
+  const pagedVars = filteredVars.slice(
+    currentPage * pageSize,
+    currentPage * pageSize + pageSize,
+  );
 
   return (
     <div className="flex h-[calc(100dvh-2.5rem)] min-h-0 flex-col gap-4 overflow-hidden">
@@ -89,6 +101,18 @@ export function EnvVarsPage() {
                 {s === "user" ? "User" : "System"}
               </Button>
             ))}
+            <div className="relative ml-auto">
+              <Search className="pointer-events-none absolute top-2.5 left-2.5 h-3.5 w-3.5 text-[var(--color-muted-foreground)]" />
+              <Input
+                className="h-8 w-64 pl-8 text-xs"
+                placeholder="Search variables..."
+                value={search}
+                onChange={(e) => {
+                  setSearch(e.target.value);
+                  setPage(0);
+                }}
+              />
+            </div>
           </div>
           {error && (
             <div className="shrink-0 rounded-md border border-[var(--color-destructive)]/50 px-3 py-2 text-sm">
@@ -111,8 +135,10 @@ export function EnvVarsPage() {
             </Button>
           </div>
           <div className="min-h-0 flex-1 space-y-2 overflow-y-auto">
-            {vars.length === 0 && (
-              <span className="text-xs text-[var(--color-muted-foreground)]">None</span>
+            {filteredVars.length === 0 && (
+              <span className="text-xs text-[var(--color-muted-foreground)]">
+                {vars.length === 0 ? "None" : "No matching variables"}
+              </span>
             )}
             {pagedVars.map((v) =>
               editing === v.name ? (
@@ -153,7 +179,7 @@ export function EnvVarsPage() {
             className="shrink-0"
             page={currentPage}
             pageSize={pageSize}
-            total={vars.length}
+            total={filteredVars.length}
             onPageChange={setPage}
             onPageSizeChange={(size) => {
               setPageSize(size);
