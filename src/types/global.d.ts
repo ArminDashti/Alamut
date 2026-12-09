@@ -1,9 +1,10 @@
 /**
- * Global types for the Alamut Electron preload bridge.
+ * Global types for the Alamut desktop bridge.
  *
- * The preload exposes `window.alamut` only when running inside the Electron
- * desktop wrapper; in the browser PWA it is undefined. Declaring the shape
- * here lets src/lib/api.ts and SettingsPage read it without `any` casts.
+ * The Electron preload and the Tauri 2 initialization script both expose
+ * `window.alamut` when running inside a desktop shell; in the browser PWA it
+ * is undefined. Declaring the shape here lets src/lib/api.ts and
+ * SettingsPage read it without `any` casts.
  */
 
 export interface AlamutElectronBridge {
