@@ -1678,7 +1678,7 @@ fn is_ignored_usage_row(
 }
 
 /// True for private / loopback / link-local / CGNAT IPv4 (same rules as geo skip).
-fn is_non_public_ipv4(ip: &str) -> bool {
+pub fn is_non_public_ipv4(ip: &str) -> bool {
     let parts: Vec<u8> = match ip
         .trim()
         .split('.')

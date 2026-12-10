@@ -437,6 +437,80 @@ impl CollectorEngine {
                 };
                 RpcResponse::AppIcon(icon)
             }
+            RpcRequest::GetLiveInternetUsage => {
+                let settings = self.settings.read().clone();
+                let (flows, window_secs) = {
+                    let mut pt = self.process_traffic.lock().await;
+                    pt.peek_live()?
+                };
+                let ignored_apps: Vec<String> =
+                    settings.ignored_apps.iter().map(|s| s.to_lowercase()).collect();
+                let ignored_ips: Vec<String> =
+                    settings.ignored_ips.iter().map(|s| s.to_lowercase()).collect();
+                let divisor = window_secs.max(0.1);
+
+                let mut by_app: HashMap<String, LiveAppUsage> = HashMap::new();
+                for f in flows {
+                    let remote_ip = f
+                        .remote_addr
+                        .rsplit_once(':')
+                        .map(|(ip, _)| ip.to_string())
+                        .unwrap_or_else(|| f.remote_addr.clone());
+                    if ignored_apps
+                        .iter()
+                        .any(|ig| ig == &f.process_name.to_lowercase())
+                        || ignored_ips.iter().any(|ig| ig == &remote_ip.to_lowercase())
+                        || (settings.ignore_private_ips
+                            && alamut_core::db::is_non_public_ipv4(&remote_ip))
+                    {
+                        continue;
+                    }
+                    let down = f.bytes_in as f64 / divisor;
+                    let up = f.bytes_out as f64 / divisor;
+                    let app = by_app
+                        .entry(f.process_name.clone())
+                        .or_insert_with(|| LiveAppUsage {
+                            process_name: f.process_name.clone(),
+                            process_path: f.process_path.clone(),
+                            download_bytes_per_sec: 0.0,
+                            upload_bytes_per_sec: 0.0,
+                            connections: Vec::new(),
+                        });
+                    if app.process_path.is_none() {
+                        app.process_path = f.process_path.clone();
+                    }
+                    app.download_bytes_per_sec += down;
+                    app.upload_bytes_per_sec += up;
+                    app.connections.push(LiveConnectionUsage {
+                        remote_addr: f.remote_addr.clone(),
+                        download_bytes_per_sec: down,
+                        upload_bytes_per_sec: up,
+                    });
+                }
+                let mut apps: Vec<LiveAppUsage> = by_app.into_values().collect();
+                for app in &mut apps {
+                    app.connections.sort_by(|a, b| {
+                        b.download_bytes_per_sec
+                            .partial_cmp(&a.download_bytes_per_sec)
+                            .unwrap_or(std::cmp::Ordering::Equal)
+                    });
+                }
+                apps.sort_by(|a, b| {
+                    b.download_bytes_per_sec
+                        .partial_cmp(&a.download_bytes_per_sec)
+                        .unwrap_or(std::cmp::Ordering::Equal)
+                        .then_with(|| {
+                            b.upload_bytes_per_sec
+                                .partial_cmp(&a.upload_bytes_per_sec)
+                                .unwrap_or(std::cmp::Ordering::Equal)
+                        })
+                });
+                RpcResponse::LiveInternetUsage(LiveInternetUsage {
+                    ts: Utc::now().timestamp(),
+                    window_secs,
+                    apps,
+                })
+            }
             RpcRequest::RunPing {
                 target,
                 nic_id,

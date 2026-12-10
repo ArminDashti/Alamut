@@ -7,6 +7,7 @@ import { LatencyLayout } from "@/pages/latency/LatencyLayout";
 import { IcmpLatencyPage } from "@/pages/latency/IcmpLatencyPage";
 import { HttpLatencyPage } from "@/pages/latency/HttpLatencyPage";
 import { SpeedtestPage } from "@/pages/SpeedtestPage";
+import { InternetUsagePage } from "@/pages/InternetUsagePage";
 import { EnvVarsPage } from "@/pages/EnvVarsPage";
 import { AppsPage } from "@/pages/AppsPage";
 import { IpHostPage } from "@/pages/IpHostPage";
@@ -29,6 +30,7 @@ export default function App() {
           <Route index element={<DashboardPage />} />
           <Route path="info" element={<InfoPage />} />
           <Route path="nics" element={<NicsPage />} />
+          <Route path="internet" element={<InternetUsagePage />} />
           <Route path="system" element={<SystemLayout />}>
             <Route index element={<Navigate to="cpu" replace />} />
             <Route path="cpu" element={<CpuPage />} />

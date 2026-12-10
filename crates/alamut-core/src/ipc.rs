@@ -59,6 +59,7 @@ pub enum RpcRequest {
         nic_id: Option<String>,
     },
     GetAppIcon { process_name: String },
+    GetLiveInternetUsage,
     RunPing {
         target: String,
         nic_id: Option<String>,
@@ -138,6 +139,7 @@ pub enum RpcResponse {
     HttpLatencyHistory(Vec<HttpLatencySample>),
     LinkEvents(Vec<LinkEvent>),
     AppUsage(Vec<AppUsageRow>),
+    LiveInternetUsage(LiveInternetUsage),
     AppUsageSeries(Vec<AppUsageSeriesPoint>),
     /// Base64-encoded PNG of the process executable icon, if resolvable.
     AppIcon(Option<String>),

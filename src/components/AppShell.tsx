@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import alamutMark from "@/assets/brand/alamut-mark.png";
 import {
+  Activity,
   AppWindow,
   ChevronDown,
   Cpu,
@@ -24,6 +25,7 @@ const NAV_BEFORE_SYSTEM = [
   { to: "/", label: "Dashboard", icon: Gauge },
   { to: "/info", label: "Info", icon: Info },
   { to: "/nics", label: "NICs", icon: Network },
+  { to: "/internet", label: "Internet", icon: Activity },
 ];
 
 const NAV_AFTER_LATENCY = [

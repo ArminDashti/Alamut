@@ -139,6 +139,31 @@ pub struct AppUsageSeriesPoint {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LiveConnectionUsage {
+    pub remote_addr: String,
+    pub download_bytes_per_sec: f64,
+    pub upload_bytes_per_sec: f64,
+}
+
+/// One app's live internet rates, averaged over `LiveInternetUsage::window_secs`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LiveAppUsage {
+    pub process_name: String,
+    pub process_path: Option<String>,
+    pub download_bytes_per_sec: f64,
+    pub upload_bytes_per_sec: f64,
+    pub connections: Vec<LiveConnectionUsage>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LiveInternetUsage {
+    pub ts: i64,
+    pub window_secs: f64,
+    /// Sorted by download rate, descending.
+    pub apps: Vec<LiveAppUsage>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TrafficFlow {
     pub ts: i64,
     pub process_name: String,

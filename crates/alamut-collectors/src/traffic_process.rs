@@ -201,10 +201,29 @@ mod win {
 
 type ConnKey = (u32, String, String);
 
+/// Reject implausible per-sample deltas (poisoned/garbage ESTATS).
+const MAX_DELTA: u64 = 1_073_741_824; // 1 GiB per connection per sample
+
+fn conn_delta(prev: Option<(u64, u64)>, cur: (u64, u64)) -> (u64, u64) {
+    let Some((pin, pout)) = prev else {
+        return (0, 0); // first sighting — establish baseline, no delta yet
+    };
+    let din = cur.0.saturating_sub(pin);
+    let dout = cur.1.saturating_sub(pout);
+    (
+        if din > MAX_DELTA { 0 } else { din },
+        if dout > MAX_DELTA { 0 } else { dout },
+    )
+}
+
 pub struct ProcessTrafficCollector {
     sys: System,
-    /// Last absolute ESTATS counters per connection.
+    /// Last absolute ESTATS counters per connection (persisted via `sample`).
     last: HashMap<ConnKey, (u64, u64)>,
+    /// Separate baseline for `peek_live` so live reads never consume the
+    /// deltas that `sample` persists to the DB.
+    peek_last: HashMap<ConnKey, (u64, u64)>,
+    peek_at: Option<std::time::Instant>,
 }
 
 impl ProcessTrafficCollector {
@@ -212,6 +231,8 @@ impl ProcessTrafficCollector {
         Self {
             sys: System::new(),
             last: HashMap::new(),
+            peek_last: HashMap::new(),
+            peek_at: None,
         }
     }
 
@@ -225,18 +246,10 @@ impl ProcessTrafficCollector {
             let key: ConnKey = (s.pid, s.local.clone(), s.remote.clone());
             seen.insert(key.clone());
 
-            let (din, dout) = if let Some(&(pin, pout)) = self.last.get(&key) {
-                let din = s.bytes_in.saturating_sub(pin);
-                let dout = s.bytes_out.saturating_sub(pout);
-                // Reject implausible per-sample deltas (poisoned/garbage ESTATS).
-                const MAX_DELTA: u64 = 1_073_741_824; // 1 GiB per connection per sample
-                let din = if din > MAX_DELTA { 0 } else { din };
-                let dout = if dout > MAX_DELTA { 0 } else { dout };
-                (din, dout)
-            } else {
-                // First sighting — establish baseline, no delta yet.
-                (0, 0)
-            };
+            let (din, dout) = conn_delta(
+                self.last.get(&key).copied(),
+                (s.bytes_in, s.bytes_out),
+            );
             self.last.insert(key, (s.bytes_in, s.bytes_out));
 
             if din == 0 && dout == 0 {
@@ -270,10 +283,75 @@ impl ProcessTrafficCollector {
 
         Ok(by_key.into_values().collect())
     }
+
+    /// Live per-connection byte deltas since the previous peek, without
+    /// touching the baseline `sample` persists. Returns the flows (deltas in
+    /// `bytes_in`/`bytes_out`) and the window they cover, in seconds.
+    /// First call only sets the baseline, so it returns no flows.
+    pub fn peek_live(&mut self) -> Result<(Vec<TrafficFlow>, f64)> {
+        let now = std::time::Instant::now();
+        let Some(window) = self
+            .peek_at
+            .map(|t| now.duration_since(t).as_secs_f64())
+        else {
+            self.peek_at = Some(now);
+            return Ok((Vec::new(), 0.0));
+        };
+        if window < 0.1 {
+            return Ok((Vec::new(), window));
+        }
+
+        let ts = Utc::now().timestamp();
+        let samples = win::sample_connections(&mut self.sys)?;
+        let mut seen: HashSet<ConnKey> = HashSet::new();
+        let mut flows = Vec::new();
+        for s in samples {
+            let key: ConnKey = (s.pid, s.local.clone(), s.remote.clone());
+            seen.insert(key.clone());
+            let (din, dout) = conn_delta(
+                self.peek_last.get(&key).copied(),
+                (s.bytes_in, s.bytes_out),
+            );
+            self.peek_last.insert(key, (s.bytes_in, s.bytes_out));
+            if din == 0 && dout == 0 {
+                continue;
+            }
+            flows.push(TrafficFlow {
+                ts,
+                process_name: s.process_name,
+                process_path: s.process_path,
+                pid: Some(s.pid),
+                local_addr: s.local,
+                remote_addr: s.remote,
+                protocol: "TCP".into(),
+                bytes_in: din,
+                bytes_out: dout,
+                nic_id: None,
+                host: None,
+            });
+        }
+        self.peek_last.retain(|k, _| seen.contains(k));
+        self.peek_at = Some(now);
+        Ok((flows, window))
+    }
 }
 
 impl Default for ProcessTrafficCollector {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::conn_delta;
+
+    #[test]
+    fn delta_handles_baseline_wrap_and_garbage() {
+        assert_eq!(conn_delta(None, (100, 50)), (0, 0));
+        assert_eq!(conn_delta(Some((100, 50)), (250, 90)), (150, 40));
+        // Counter reset (connection reused) saturates to 0, never wraps.
+        assert_eq!(conn_delta(Some((250, 90)), (10, 5)), (0, 0));
+        assert_eq!(conn_delta(Some((0, 0)), (u64::MAX, 10)), (0, 10));
     }
 }

@@ -254,6 +254,26 @@ export interface AppUsageRow {
   nic_id: string | null;
 }
 
+export interface LiveConnectionUsage {
+  remote_addr: string;
+  download_bytes_per_sec: number;
+  upload_bytes_per_sec: number;
+}
+
+export interface LiveAppUsage {
+  process_name: string;
+  process_path: string | null;
+  download_bytes_per_sec: number;
+  upload_bytes_per_sec: number;
+  connections: LiveConnectionUsage[];
+}
+
+export interface LiveInternetUsage {
+  ts: number;
+  window_secs: number;
+  apps: LiveAppUsage[];
+}
+
 export interface ServiceStatus {
   running: boolean;
   pipe_connected: boolean;
@@ -345,6 +365,7 @@ export type RpcRequest =
       };
     }
   | { method: "GetAppIcon"; params: { process_name: string } }
+  | { method: "GetLiveInternetUsage" }
   | { method: "RunPing"; params: { target: string; nic_id: string | null; count?: number; packet_size?: number | null } }
   | {
       method: "RunHttpLatency";
@@ -587,6 +608,7 @@ export type RpcResponse =
     }
   | { type: "EnvVars"; data: EnvVar[] }
   | { type: "AppIcon"; data: string | null }
+  | { type: "LiveInternetUsage"; data: LiveInternetUsage }
   | { type: "Error"; data: { message: string } };
 
 export async function rpc<T = RpcResponse>(req: RpcRequest): Promise<T> {
