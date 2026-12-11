@@ -191,7 +191,6 @@ alamut-api/target/x86_64-pc-windows-msvc/release/deps/alamut_api.pdb
 # (paths appended by commit-push-to-github)
 # commit-push-to-github: ignore files > 5MB
 .armin/deploy/local-windows/winsw.exe
-.codegraph/codegraph.db
 .gitnexus/lbug
 alamut-api/target/debug/alamut_cli.pdb
 alamut-api/target/debug/alamut-cli.exe

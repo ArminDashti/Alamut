@@ -43,13 +43,6 @@ This project is indexed by GitNexus as **alamut** (1732 symbols, 3295 relationsh
 
 <!-- gitnexus:end -->
 
-<!-- lean-ctx -->
-## lean-ctx
-
-lean-ctx is active — the MCP tools replace native equivalents.
-Full rules: LEAN-CTX.md (open on demand — do not auto-load).
-<!-- /lean-ctx -->
-
 # Self-learning (for AI coding agents)
 
 This file makes any coding agent **self-improving**: recognize a hard-won
