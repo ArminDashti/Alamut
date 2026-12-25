@@ -16,7 +16,10 @@ function utilizationChartOption(
     backgroundColor: "transparent",
     textStyle: { color: "#8b9bb4" },
     grid: { left: 48, right: 16, top: 24, bottom: 28 },
-    tooltip: { trigger: "axis" },
+    tooltip: {
+      trigger: "axis",
+      valueFormatter: (value: number) => `${Number(value).toFixed(1)}%`,
+    },
     xAxis: {
       type: "category",
       data: points.map((p) => formatHistoryAxisLabel(p.ts, range)),
@@ -27,7 +30,7 @@ function utilizationChartOption(
       name: "%",
       min: 0,
       max: 100,
-      axisLabel: { color: "#8b9bb4" },
+      axisLabel: { color: "#8b9bb4", formatter: (value: number) => `${value.toFixed(1)}%` },
       splitLine: { lineStyle: { color: "#243049" } },
     },
     series: [

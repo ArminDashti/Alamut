@@ -62,7 +62,7 @@ fn cpu_panel(f: &mut Frame, app: &App, area: Rect, accent: ratatui::style::Color
             cpu.utilization * 100.0,
             theme::CYAN,
             format!(
-                "{:.0}%  {:.0} MHz",
+                "{:.1}%  {:.1} MHz",
                 cpu.utilization * 100.0,
                 cpu.frequency_mhz.unwrap_or(0)
             ),
@@ -106,7 +106,7 @@ fn cpu_panel(f: &mut Frame, app: &App, area: Rect, accent: ratatui::style::Color
             ),
             Span::styled(bar, Style::default().fg(color)),
             Span::styled(
-                format!(" {:>3.0}%", pct),
+                format!(" {:>5.1}%", pct),
                 Style::default().fg(color).add_modifier(Modifier::BOLD),
             ),
         ]));
@@ -149,7 +149,7 @@ fn mem_panel(f: &mut Frame, app: &App, area: Rect, accent: ratatui::style::Color
             pct,
             color,
             format!(
-                "{pct:.0}%  {} / {}",
+                "{pct:.1}%  {} / {}",
                 widgets::human_bytes(mem.used_bytes as f64),
                 widgets::human_bytes(mem.total_bytes as f64)
             ),
@@ -202,7 +202,7 @@ fn disk_panel(f: &mut Frame, app: &App, area: Rect, accent: ratatui::style::Colo
             Cell::from(d.kind.as_str().to_uppercase()).style(Style::default().fg(theme::VIOLET)),
             Cell::from(widgets::human_bytes(d.total_bytes as f64)),
             Cell::from(widgets::human_bytes(d.used_bytes as f64)),
-            Cell::from(format!("{pct:.0}")).style(
+            Cell::from(format!("{pct:.1}")).style(
                 Style::default().fg(color).add_modifier(Modifier::BOLD),
             ),
         ]));

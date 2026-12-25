@@ -201,7 +201,10 @@ export function IcmpLatencyPage() {
         type: "value",
         name: "ms",
         min: 0,
-        axisLabel: { color: "#8b9bb4" },
+        axisLabel: {
+          color: "#8b9bb4",
+          formatter: (value: number) => value.toFixed(1),
+        },
         splitLine: { lineStyle: { color: "#243049" } },
       },
       series: seriesTargets.map((target, index) => ({
@@ -368,7 +371,7 @@ export function IcmpLatencyPage() {
               : "—"
           }
           hint={
-            recentStats.rate != null ? `${recentStats.rate.toFixed(0)}% success` : "No probes yet"
+            recentStats.rate != null ? `${recentStats.rate.toFixed(1)}% success` : "No probes yet"
           }
         />
         <StatCard label="Average RTT" value={formatMs(seriesSummary.avg)} hint="In range" />

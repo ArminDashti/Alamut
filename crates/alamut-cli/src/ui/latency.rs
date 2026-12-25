@@ -93,11 +93,11 @@ fn latency_chart(
             .labels(vec![
                 Span::styled("0", Style::default().fg(theme::SLATE)),
                 Span::styled(
-                    format!("{:.0} {unit}", peak / 2.0),
+                    format!("{:.1} {unit}", peak / 2.0),
                     Style::default().fg(theme::SLATE),
                 ),
                 Span::styled(
-                    format!("{peak:.0} {unit}"),
+                    format!("{peak:.1} {unit}"),
                     Style::default().fg(theme::SLATE),
                 ),
             ])

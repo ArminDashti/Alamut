@@ -2,7 +2,7 @@
 export function formatBytes(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes < 0) return "—";
   const gib = bytes / (1024 ** 3);
-  if (gib >= 1) return `${gib.toFixed(2)} GB`;
+  if (gib >= 1) return `${gib.toFixed(1)} GB`;
   const mib = bytes / (1024 ** 2);
   if (mib >= 1) return `${mib.toFixed(1)} MB`;
   const kib = bytes / 1024;
@@ -10,9 +10,9 @@ export function formatBytes(bytes: number): string {
   return `${Math.round(bytes)} B`;
 }
 
-export function formatPercent(value: number | null | undefined, digits = 1): string {
+export function formatPercent(value: number | null | undefined): string {
   if (value == null || !Number.isFinite(value)) return "—";
-  return `${value.toFixed(digits)}%`;
+  return `${value.toFixed(1)}%`;
 }
 
 export type MetricSummary = {

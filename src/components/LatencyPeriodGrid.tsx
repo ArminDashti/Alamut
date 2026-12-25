@@ -134,7 +134,7 @@ export function LatencyPeriodGrid({
                         : undefined
                     }
                   >
-                    {avg != null ? Math.round(avg) : "—"}
+                    {avg != null ? avg.toFixed(1) : "—"}
                   </td>
                 );
               })}

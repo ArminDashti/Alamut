@@ -64,13 +64,13 @@ const ACCENT = {
 
 function formatMhz(value: number | null | undefined): string {
   if (value == null || !Number.isFinite(value) || value <= 0) return "—";
-  if (value >= 1000) return `${(value / 1000).toFixed(2)} GHz`;
-  return `${value} MHz`;
+  if (value >= 1000) return `${(value / 1000).toFixed(1)} GHz`;
+  return `${value.toFixed(1)} MHz`;
 }
 
 function formatMemMhz(value: number | null | undefined): string {
   if (value == null || !Number.isFinite(value) || value <= 0) return "—";
-  return `${value} MHz`;
+  return `${value.toFixed(1)} MHz`;
 }
 
 function formatUptime(secs: number | null | undefined): string {
@@ -298,7 +298,7 @@ export function InfoPage() {
             { label: "Uptime", value: formatUptime(uptimeSecs) },
             {
               label: "CPU Load",
-              value: cpuUtil != null ? formatPercent(cpuUtil, 0) : "—",
+              value: cpuUtil != null ? formatPercent(cpuUtil) : "—",
             },
             { label: "CPU Temp", value: cpuTemp },
           ]}
@@ -345,7 +345,7 @@ export function InfoPage() {
             { label: "Threads", value: countText(cpu?.logical_processors) },
             {
               label: "Utilization",
-              value: cpuUtil != null ? formatPercent(cpuUtil, 0) : "—",
+              value: cpuUtil != null ? formatPercent(cpuUtil) : "—",
             },
             {
               label: "Temperature",

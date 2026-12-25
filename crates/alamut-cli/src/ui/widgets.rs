@@ -72,20 +72,20 @@ pub fn human_bytes(bytes: f64) -> String {
     if i == 0 {
         format!("{v:.0} {}", UNITS[i])
     } else {
-        format!("{v:.2} {}", UNITS[i])
+        format!("{v:.1} {}", UNITS[i])
     }
 }
 
-/// `12.4 Mbps` / `812 Kbps` rate formatting (input is bits per second).
+/// `12.4 Mbps` / `812.3 Kbps` rate formatting (input is bits per second).
 pub fn human_rate(bps: f64) -> String {
     if bps >= 1_000_000_000.0 {
-        format!("{:.2} Gbps", bps / 1_000_000_000.0)
+        format!("{:.1} Gbps", bps / 1_000_000_000.0)
     } else if bps >= 1_000_000.0 {
         format!("{:.1} Mbps", bps / 1_000_000.0)
     } else if bps >= 1_000.0 {
-        format!("{:.0} Kbps", bps / 1_000.0)
+        format!("{:.1} Kbps", bps / 1_000.0)
     } else {
-        format!("{:.0} bps", bps)
+        format!("{:.1} bps", bps)
     }
 }
 

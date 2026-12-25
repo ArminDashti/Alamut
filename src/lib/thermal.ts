@@ -2,7 +2,7 @@ import type { HardwareKind, ThermalSensor } from "@/lib/api";
 
 export function formatCelsius(c: number | null | undefined): string {
   if (c == null || !Number.isFinite(c)) return "—";
-  return `${Math.round(c)} °C`;
+  return `${c.toFixed(1)} °C`;
 }
 
 function rankCpuName(name: string): number {

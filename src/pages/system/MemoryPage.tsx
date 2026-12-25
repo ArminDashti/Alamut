@@ -120,7 +120,7 @@ export function MemoryPage() {
           </CardHeader>
           <CardContent className="flex h-[calc(100%-3rem)] flex-col items-center justify-center gap-1">
             <div className="text-4xl font-semibold tabular-nums">
-              {formatPercent(snap?.utilization, 0)}
+              {formatPercent(snap?.utilization)}
             </div>
             <div className="text-xs text-[var(--color-muted-foreground)]">
               utilization

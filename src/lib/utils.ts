@@ -12,9 +12,9 @@ export function formatSpeedMb(bps: number): string {
   const mb = bps / 1_000_000;
   if (mb >= 1000) {
     const gb = mb / 1000;
-    return `${gb.toFixed(gb >= 10 ? 0 : 1)} GB`;
+    return `${gb.toFixed(1)} GB`;
   }
-  return `${mb.toFixed(mb >= 100 ? 0 : 1)} Mb`;
+  return `${mb.toFixed(1)} Mb`;
 }
 
 /** Volume / usage: binary units (KiB/MiB/…) labeled KB/MB/GB/TB. */
@@ -23,9 +23,9 @@ export function formatUsageGb(bytes: number): string {
   const abs = bytes;
   if (abs < 1024) return `${Math.round(abs)} B`;
   if (abs < 1024 ** 2) return `${(abs / 1024).toFixed(1)} KB`;
-  if (abs < 1024 ** 3) return `${(abs / 1024 ** 2).toFixed(2)} MB`;
-  if (abs < 1024 ** 4) return `${(abs / 1024 ** 3).toFixed(2)} GB`;
-  return `${(abs / 1024 ** 4).toFixed(2)} TB`;
+  if (abs < 1024 ** 3) return `${(abs / 1024 ** 2).toFixed(1)} MB`;
+  if (abs < 1024 ** 4) return `${(abs / 1024 ** 3).toFixed(1)} GB`;
+  return `${(abs / 1024 ** 4).toFixed(1)} TB`;
 }
 
 /** Bytes → gibibytes for chart series (axis labeled GB). */

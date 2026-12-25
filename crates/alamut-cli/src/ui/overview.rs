@@ -36,7 +36,7 @@ fn gauges(f: &mut Frame, app: &App, area: Rect, accent: ratatui::style::Color) {
     let cpu = app.snap.cpu.as_ref();
     let cpu_pct = cpu.map(|c| c.utilization).unwrap_or(0.0);
     let cpu_label = cpu
-        .map(|c| format!("{:.0}%  {}", c.utilization, short_brand(&c.brand)))
+        .map(|c| format!("{:.1}%  {}", c.utilization, short_brand(&c.brand)))
         .unwrap_or_else(|| "n/a".into());
     f.render_widget(
         widgets::gauge(cpu_pct, theme::CYAN, cpu_label),
@@ -48,7 +48,7 @@ fn gauges(f: &mut Frame, app: &App, area: Rect, accent: ratatui::style::Color) {
     let mem_label = mem
         .map(|m| {
             format!(
-                "{:.0}%  {} / {}",
+                "{:.1}%  {} / {}",
                 m.utilization * 100.0,
                 widgets::human_bytes(m.used_bytes as f64),
                 widgets::human_bytes(m.total_bytes as f64)
@@ -77,7 +77,7 @@ fn gauges(f: &mut Frame, app: &App, area: Rect, accent: ratatui::style::Color) {
             })
             .map(|d| d.name.clone())
             .unwrap_or_default();
-        (avg, format!("{avg:.0}%  {biggest}"))
+        (avg, format!("{avg:.1}%  {biggest}"))
     };
     f.render_widget(
         widgets::gauge(disk_pct, theme::AMBER, disk_label),

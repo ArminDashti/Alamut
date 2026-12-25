@@ -169,13 +169,13 @@ pub fn fmt_bytes(b: u64) -> String {
 
 pub fn fmt_bps(bps: f64) -> String {
     if bps >= 1_000_000_000.0 {
-        format!("{:.2} Gbps", bps / 1_000_000_000.0)
+        format!("{:.1} Gbps", bps / 1_000_000_000.0)
     } else if bps >= 1_000_000.0 {
         format!("{:.1} Mbps", bps / 1_000_000.0)
     } else if bps >= 1_000.0 {
         format!("{:.1} Kbps", bps / 1_000.0)
     } else {
-        format!("{bps:.0} bps")
+        format!("{bps:.1} bps")
     }
 }
 

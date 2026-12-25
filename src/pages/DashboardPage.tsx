@@ -49,15 +49,14 @@ function toMb(bps: number): number {
 
 function formatMbpsValue(bps: number): { value: string; unit: string } {
   const mb = toMb(bps);
-  if (mb >= 1000) return { value: (mb / 1000).toFixed(2), unit: "Gbps" };
-  if (mb >= 100) return { value: mb.toFixed(0), unit: "Mbps" };
+  if (mb >= 1000) return { value: (mb / 1000).toFixed(1), unit: "Gbps" };
   return { value: mb.toFixed(1), unit: "Mbps" };
 }
 
 function gibShort(bytes: number | null): string {
   if (bytes == null || !Number.isFinite(bytes)) return "—";
   const gib = bytes / 1024 ** 3;
-  return gib >= 10 ? gib.toFixed(0) : gib.toFixed(1);
+  return gib.toFixed(1);
 }
 
 function findInventoryDisk(disks: DiskInfo[], disk: DiskSnapshot): DiskInfo | null {
@@ -173,7 +172,10 @@ function areaChartOption(
     backgroundColor: "transparent",
     textStyle: { color: "#8b9bb4" },
     grid: { left: 44, right: 16, top: 16, bottom: 24 },
-    tooltip: { trigger: "axis", valueFormatter: (v: number | null) => `${v ?? 0}${unit}` },
+    tooltip: {
+      trigger: "axis",
+      valueFormatter: (v: number | null) => `${Number(v ?? 0).toFixed(1)}${unit}`,
+    },
     xAxis: {
       type: "category",
       data: points.map((p) => formatHistoryAxisLabel(p.ts, range)),
@@ -184,7 +186,10 @@ function areaChartOption(
     yAxis: {
       type: "value",
       max: maxPercent ? 100 : undefined,
-      axisLabel: { color: "#8b9bb4", formatter: `{value}${unit}` },
+      axisLabel: {
+        color: "#8b9bb4",
+        formatter: (value: number) => `${value.toFixed(1)}${unit}`,
+      },
       splitLine: { lineStyle: { color: "#243049" } },
     },
     series: [
@@ -220,7 +225,10 @@ function dualAreaChartOption(
     backgroundColor: "transparent",
     textStyle: { color: "#8b9bb4" },
     grid: { left: 48, right: 16, top: 16, bottom: 24 },
-    tooltip: { trigger: "axis" },
+    tooltip: {
+      trigger: "axis",
+      valueFormatter: (v: number | null) => `${Number(v ?? 0).toFixed(1)} Mbps`,
+    },
     legend: {
       bottom: 0,
       icon: "circle",
@@ -237,7 +245,10 @@ function dualAreaChartOption(
     },
     yAxis: {
       type: "value",
-      axisLabel: { color: "#8b9bb4", formatter: "{value} Mbps" },
+      axisLabel: {
+        color: "#8b9bb4",
+        formatter: (value: number) => `${value.toFixed(1)} Mbps`,
+      },
       splitLine: { lineStyle: { color: "#243049" } },
     },
     series: [
@@ -556,7 +567,7 @@ export function DashboardPage() {
                   icon={Cpu}
                   color={GAUGE_COLORS.cpu}
                   percent={cpu?.utilization ?? null}
-                  display={formatPercent(cpu?.utilization, 0)}
+                  display={formatPercent(cpu?.utilization)}
                   sub={
                     cpu
                       ? `${cpu.frequency_mhz != null ? (cpu.frequency_mhz / 1000).toFixed(1) : "—"} / ${cpu.logical_cores} cores`
@@ -571,7 +582,7 @@ export function DashboardPage() {
                   icon={MemoryStick}
                   color={GAUGE_COLORS.memory}
                   percent={mem?.utilization ?? null}
-                  display={formatPercent(mem?.utilization, 0)}
+                  display={formatPercent(mem?.utilization)}
                   sub={
                     mem
                       ? `${gibShort(mem.used_bytes)} / ${gibShort(mem.total_bytes)} GB`
@@ -586,7 +597,7 @@ export function DashboardPage() {
                   icon={Database}
                   color={GAUGE_COLORS.disk}
                   percent={diskUtil}
-                  display={formatPercent(diskUtil, 0)}
+                  display={formatPercent(diskUtil)}
                   sub={
                     diskTotal > 0
                       ? `${gibShort(diskUsed)} / ${gibShort(diskTotal)} GB`
@@ -632,7 +643,7 @@ export function DashboardPage() {
                       className="text-lg font-semibold tabular-nums"
                       style={{ color: GAUGE_COLORS.cpu }}
                     >
-                      {formatPercent(cpu?.utilization, 0)}
+                      {formatPercent(cpu?.utilization)}
                     </span>
                   }
                 />
@@ -710,7 +721,7 @@ export function DashboardPage() {
                             </span>
                           </span>
                           <span className="text-[var(--color-muted-foreground)] tabular-nums">
-                            {formatPercent(d.utilization, 0)}
+                            {formatPercent(d.utilization)}
                           </span>
                         </div>
                         <UsageBar
@@ -747,7 +758,7 @@ export function DashboardPage() {
                       className="text-lg font-semibold tabular-nums"
                       style={{ color: GAUGE_COLORS.memory }}
                     >
-                      {formatPercent(mem?.utilization, 0)}
+                      {formatPercent(mem?.utilization)}
                     </span>
                   }
                 />

@@ -57,11 +57,11 @@ function formatBrand(brand: string): string {
 }
 
 function formatFrequency(mhz: number | null): string {
-  if (mhz == null || !Number.isFinite(mhz)) return "—";
+  if (mhz == null || !Number.isFinite(mhz)) return "-";
   if (mhz >= 1000) {
-    return `${(mhz / 1000).toFixed(2).replace(/\.?0+$/, "")} GHz`;
+    return `${(mhz / 1000).toFixed(1)} GHz`;
   }
-  return `${Math.round(mhz)} MHz`;
+  return `${mhz.toFixed(1)} MHz`;
 }
 
 function utilState(value: number): { label: string; tone: string } {
@@ -180,7 +180,7 @@ function chartOption(
           ],
         },
       },
-      tooltip: { valueFormatter: (value: number) => formatPercent(value, 1) },
+      tooltip: { valueFormatter: (value: number) => formatPercent(value) },
     },
   ];
 
@@ -193,7 +193,7 @@ function chartOption(
       axisLabel: {
         color: muted,
         fontSize: 10,
-        formatter: (value: number) => `${value}%`,
+        formatter: (value: number) => `${value.toFixed(1)}%`,
       },
       splitLine: { lineStyle: { color: withAlpha(border, 0.8) } },
     },
@@ -210,7 +210,7 @@ function chartOption(
       data: seriesWithGaps(tempPoints, range),
       lineStyle: { width: 1.5, color: warning, opacity: 0.9 },
       itemStyle: { color: warning },
-      tooltip: { valueFormatter: (value: number) => `${Math.round(value)}°C` },
+      tooltip: { valueFormatter: (value: number) => `${value.toFixed(1)}°C` },
     });
     yAxis.push({
       type: "value",
@@ -218,7 +218,7 @@ function chartOption(
       axisLabel: {
         color: muted,
         fontSize: 10,
-        formatter: (value: number) => `${value}°`,
+        formatter: (value: number) => `${value.toFixed(1)}°`,
       },
       splitLine: { show: false },
     });
@@ -404,7 +404,7 @@ function CoreTile({ index, value }: { index: number; value: number }) {
     pct > 60 ? "text-[var(--color-foreground)]" : "text-[var(--color-muted-foreground)]";
   return (
     <div
-      title={`Core ${index}: ${formatPercent(pct, 0)}`}
+      title={`Core ${index}: ${formatPercent(pct)}`}
       className="relative flex min-h-[42px] flex-col justify-between overflow-hidden rounded-md border border-[var(--color-border)]/70 px-1.5 py-1"
     >
       <span
@@ -419,7 +419,7 @@ function CoreTile({ index, value }: { index: number; value: number }) {
           pct > 60 ? "text-[var(--color-foreground)]" : "text-[var(--color-foreground)]/80",
         )}
       >
-        {Math.round(pct)}%
+        {pct.toFixed(1)}%
       </span>
     </div>
   );
@@ -720,7 +720,7 @@ export function CpuPage() {
               </div>
               <div className="flex items-end gap-3">
                 <div className="text-4xl font-semibold leading-none tabular-nums xl:text-5xl">
-                  {formatPercent(snap?.utilization, 1)}
+                  {formatPercent(snap?.utilization)}
                 </div>
                 <span
                   className={cn(
@@ -751,13 +751,13 @@ export function CpuPage() {
                 <span>
                   Peak{" "}
                   <span className="font-semibold tabular-nums text-[var(--color-foreground)]">
-                    {formatPercent(todaySummary.max, 0)}
+                    {formatPercent(todaySummary.max)}
                   </span>
                 </span>
                 <span>
                   Avg{" "}
                   <span className="font-semibold tabular-nums text-[var(--color-foreground)]">
-                    {formatPercent(todaySummary.avg, 1)}
+                    {formatPercent(todaySummary.avg)}
                   </span>
                 </span>
                 <span>
@@ -780,7 +780,7 @@ export function CpuPage() {
               <Kpi label="Frequency" value={frequencyLabel} sub="base clock" />
               <Kpi
                 label="Top process"
-                value={topProcess ? formatPercent(topProcess.cpu_percent, 1) : "—"}
+                value={topProcess ? formatPercent(topProcess.cpu_percent) : "—"}
                 sub={topProcess?.process_name ?? "No samples"}
                 title={topProcess?.process_name}
               />
@@ -853,9 +853,9 @@ export function CpuPage() {
             ) : null}
           </div>
           <div className="mt-2 grid grid-cols-4 gap-2 border-t border-[var(--color-border)] pt-2">
-            <Stat label="Avg" value={formatPercent(chartSummary.avg, 1)} />
-            <Stat label="Peak" value={formatPercent(chartSummary.max, 0)} />
-            <Stat label="Min" value={formatPercent(chartSummary.min, 0)} />
+            <Stat label="Avg" value={formatPercent(chartSummary.avg)} />
+            <Stat label="Peak" value={formatPercent(chartSummary.max)} />
+            <Stat label="Min" value={formatPercent(chartSummary.min)} />
             <Stat label="Samples" value={String(chartSummary.sample_count)} />
           </div>
         </CardContent>
@@ -870,7 +870,7 @@ export function CpuPage() {
             </div>
             {busiestIndex >= 0 && (
               <div>
-                Busiest C{busiestIndex} · {formatPercent(busiestValue, 0)}
+                Busiest C{busiestIndex} · {formatPercent(busiestValue)}
               </div>
             )}
           </div>
@@ -934,7 +934,7 @@ export function CpuPage() {
                         />
                       </div>
                       <span className="w-12 shrink-0 text-right font-medium tabular-nums">
-                        {formatPercent(pct, 1)}
+                        {formatPercent(pct)}
                       </span>
                     </li>
                   );

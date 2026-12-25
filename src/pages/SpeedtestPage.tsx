@@ -228,7 +228,7 @@ export function SpeedtestPage() {
             color: "#94a3b8",
             fontSize: 12,
             formatter: (v: number) =>
-              v >= 1000 ? `${(v / 1000).toFixed(1)}k` : `${Math.round(v)}`,
+              v >= 1000 ? `${(v / 1000).toFixed(1)}k` : `${v.toFixed(1)}`,
           },
           title: { show: false },
           detail: { show: false },
@@ -252,12 +252,12 @@ export function SpeedtestPage() {
             ? "Starting…"
             : null;
 
-  const dlText = dl.toFixed(2);
+  const dlText = dl.toFixed(1);
   const ulText =
     busy && liveUl == null && !latest
       ? "…"
-      : (busy && liveUl != null ? liveUl : ul).toFixed(2);
-  const pingText = pingMs != null ? Math.round(pingMs).toString() : "—";
+      : (busy && liveUl != null ? liveUl : ul).toFixed(1);
+  const pingText = pingMs != null ? pingMs.toFixed(1) : "—";
 
   const getSpeedValue = useCallback(
     (row: SpeedRow, key: "server" | "ping" | "download" | "upload") => {
@@ -293,8 +293,8 @@ export function SpeedtestPage() {
         formatDateTs(h.ts),
         h.server_name ?? "Auto Select",
         h.ping_ms.toFixed(1),
-        h.download_mbps.toFixed(2),
-        h.upload_mbps.toFixed(2),
+        h.download_mbps.toFixed(1),
+        h.upload_mbps.toFixed(1),
       ].join(","),
     );
     const blob = new Blob([[header, ...lines].join("\n")], {
@@ -495,13 +495,13 @@ export function SpeedtestPage() {
                         </td>
                         <td className="py-2.5 pr-2">{h.server_name ?? "Auto Select"}</td>
                         <td className="py-2.5 pr-2 tabular-nums">
-                          {Math.round(h.ping_ms)}
+                          {h.ping_ms.toFixed(1)}
                         </td>
                         <td className="py-2.5 pr-2 font-medium tabular-nums">
-                          {h.download_mbps.toFixed(2)}
+                          {h.download_mbps.toFixed(1)}
                         </td>
                         <td className="py-2.5 tabular-nums">
-                          {h.upload_mbps.toFixed(2)}
+                          {h.upload_mbps.toFixed(1)}
                         </td>
                         <td className="py-2.5 text-right">
                           <ChevronRight

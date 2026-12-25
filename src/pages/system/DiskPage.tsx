@@ -149,7 +149,7 @@ export function DiskPage({ kind }: { kind: DiskKind }) {
                 >
                   <div className="truncate">{d.mount_point || d.name}</div>
                   <div className="truncate text-[11px] text-[var(--color-muted-foreground)]">
-                    {formatPercent(d.utilization, 0)} · {formatBytes(d.total_bytes)}
+                    {formatPercent(d.utilization)} · {formatBytes(d.total_bytes)}
                   </div>
                 </button>
               ))}
@@ -198,7 +198,7 @@ export function DiskPage({ kind }: { kind: DiskKind }) {
               </CardHeader>
               <CardContent className="flex h-[calc(100%-3rem)] flex-col items-center justify-center gap-1">
                 <div className="text-4xl font-semibold tabular-nums">
-                  {formatPercent(selected?.utilization, 0)}
+                  {formatPercent(selected?.utilization)}
                 </div>
                 <div className="text-xs text-[var(--color-muted-foreground)]">
                   used

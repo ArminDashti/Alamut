@@ -218,7 +218,7 @@ export function NslookupToolPage() {
         type: "Nslookup";
         data: { records: string[]; raw: string };
       }>({ method: "RunNslookup", params: { query: q } });
-      const elapsed = Math.max(0, Math.round(performance.now() - started));
+      const elapsed = Math.max(0, performance.now() - started);
       const parsed = parseRawOutput(r.data.raw);
       setSummary({
         domain: q,
@@ -338,7 +338,7 @@ export function NslookupToolPage() {
             {
               icon: Clock,
               label: "Query Time",
-              value: summary.queryTimeMs != null ? `${summary.queryTimeMs} ms` : "—",
+              value: summary.queryTimeMs != null ? `${summary.queryTimeMs.toFixed(1)} ms` : "—",
             },
             {
               icon: Layers,

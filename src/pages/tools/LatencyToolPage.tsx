@@ -240,7 +240,7 @@ export function LatencyToolPage() {
             {[
               { label: "Sent", value: String(sent) },
               { label: "Received", value: String(received) },
-              { label: "Loss", value: `${lossPct.toFixed(0)}%` },
+              { label: "Loss", value: `${lossPct.toFixed(1)}%` },
               { label: "Min", value: formatMs(min) },
               { label: "Avg", value: formatMs(avg) },
               { label: "Max", value: formatMs(max) },

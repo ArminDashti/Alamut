@@ -48,7 +48,7 @@ export function SummaryCard({
               )}
             >
               {up ? <ArrowUp className="h-3 w-3" /> : down ? <ArrowDown className="h-3 w-3" /> : null}
-              <span>{Math.abs(trend.pct).toFixed(0)}%</span>
+              <span>{Math.abs(trend.pct).toFixed(1)}%</span>
               <span className="font-normal text-[var(--color-muted-foreground)]">vs yesterday</span>
             </div>
           )}

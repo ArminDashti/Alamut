@@ -302,7 +302,10 @@ export function NicsPage() {
       textStyle: { color: "#8b9bb4" },
       animation: false,
       grid: { left: 48, right: 12, top: 32, bottom: 28 },
-      tooltip: { trigger: "axis" },
+      tooltip: {
+        trigger: "axis",
+        valueFormatter: (v: number) => `${Number(v).toFixed(1)} GB`,
+      },
       legend: { top: 0, right: 0, itemWidth: 10, itemHeight: 10, textStyle: { color: "#8b9bb4" } },
       xAxis: {
         type: "category",
@@ -311,7 +314,10 @@ export function NicsPage() {
       },
       yAxis: {
         type: "value",
-        axisLabel: { color: "#8b9bb4", formatter: "{value} GB" },
+        axisLabel: {
+          color: "#8b9bb4",
+          formatter: (value: number) => `${value.toFixed(1)} GB`,
+        },
         splitLine: { lineStyle: { color: "#243049" } },
       },
       series: [
@@ -338,12 +344,18 @@ export function NicsPage() {
       textStyle: { color: "#8b9bb4" },
       animation: false,
       grid: { left: 44, right: 8, top: 8, bottom: 8 },
-      tooltip: { trigger: "axis" },
+      tooltip: {
+        trigger: "axis",
+        valueFormatter: (v: number) => `${Number(v).toFixed(1)} Mb`,
+      },
       xAxis: { type: "category", show: false, data: liveHistory.map((_, i) => i) },
       yAxis: {
         type: "value",
         min: 0,
-        axisLabel: { color: "#8b9bb4", formatter: "{value} Mb" },
+        axisLabel: {
+          color: "#8b9bb4",
+          formatter: (value: number) => `${value.toFixed(1)} Mb`,
+        },
         splitLine: { lineStyle: { color: "#243049" } },
       },
       series: [
